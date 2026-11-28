@@ -5576,7 +5576,7 @@
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
                           <span class="md-ellipsis">
                             
-                              13 min read
+                              14 min read
                             
                           </span>
                         </div>
@@ -5607,6 +5607,10 @@
 <p>One energy-plus-forces step of the open MACE-MP-0b2 potential on a 216-atom slab takes <a href="https://github.com/trnsci/trnsci/pull/171#issuecomment-7133104908">14.2 s</a> on a Trn2 logical core when the model runs unmodified, <a href="https://github.com/trnsci/trnsci/issues/178#issuecomment-7139276175">118 ms</a> with its contractions on trntensor kernels and its graph sums on trnsparse kernels, and 39.3 ms once the rest of the model is fused and the edge count padded to a bucket. The kernels looked like the work, but at 118 ms they were a quarter of the step. And the size guard the suite added for safety was wrong: at 4096 atoms the kernel was exact, and the aten fallback it routed to broke. This post is for anyone running machine-learned interatomic potentials who wants to know what Trainium asks of a model, and what it gives back: bitwise-reproducible forces.</p>
 <!-- more -->
 
+<div class="admonition warning">
+<p class="admonition-title">Update (2026-11-28)</p>
+<p>The 1728-atom force comparison marked "not checked" below has since run: forces are within 1.21e-5 relative and energies within 0.0113 meV/atom of CPU MACE (<a href="https://github.com/trnsci/trnsci/issues/183#issuecomment-7197197132">trnsci#183</a>). The model-level invariance, equivariance and finite-difference checks listed as pending have also passed on the device. Batched timings and the full-host CPU baseline are in the <a href="../trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">follow-up post</a>.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Code status</p>
 <table>
