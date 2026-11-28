@@ -5433,6 +5433,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">trntensor</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              18 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant"><a class="toclink" href="../../trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">trntensor: a batched MACE step on Trn2, and the hand kernels the compiler made redundant</a></h2>
+<p>Batched eight structures at a time, the MACE-MP-0b2 energy-plus-forces step takes 21.05 ms per 216-atom structure on one Trn2 logical core, 31× unmodified MACE on all 12 of the same box's host CPUs, with forces within 1.21e-5 of CPU MACE up to 1728 atoms. For the rest of the step, <a href="https://github.com/trnsci/trntensor/releases/tag/v0.27.0">trntensor 0.27.0</a> shipped two hand-written NKI kernels and a way to run the same PyTorch bodies as compiled graphs, and the compiled graphs won: as fast as the kernels (39.8 against 41.9 ms per step), with a backward 4.6× closer to fp64. So <code>"auto"</code> leaves the kernels off. This post is for anyone deciding where hand-written kernels pay on Trainium. The answer here was the equivariant and graph blocks, and not the elementwise chains between them.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-25 00:00:00+00:00">November 25, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5800,48 +5842,6 @@
     
       <nav class="md-post__action">
         <a href="../../trntensor-v0120-the-last-notimplementederror--completing-the-sharding-contract/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-22 00:00:00+00:00">April 22, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="./" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              6 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-v0130-precision-all-the-way-down"><a class="toclink" href="../../trntensor-v0130-precision-all-the-way-down/">trntensor v0.13.0: precision all the way down</a></h2>
-<p><a href="https://trnsci.dev/blog/trntensor-v0110-stochastic-rounding-at-the-psumsbuf-boundary/">v0.11.0</a> introduced <code>precision="sr"</code> and wired it to <code>_execute_matmul</code>. Two dispatch paths were never connected: <code>_execute_bmm</code> silently ran at fast rounding regardless of what the caller asked for, and <code>multi_einsum</code> had no <code>precision=</code> parameter at all. v0.13.0 closes both gaps. The fix was small; the reason it matters is architectural.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trntensor-v0130-precision-all-the-way-down/">
           Continue reading
         </a>
       </nav>

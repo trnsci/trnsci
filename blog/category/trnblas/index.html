@@ -5433,6 +5433,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">trnblas</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              14 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt"><a class="toclink" href="../../trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt/">trnblas: moving fp64-class GEMM onto the device, where the combine paid and the split didn't</a></h2>
+<p>trnblas's <code>gemm_fp64</code> now runs its last host step, the (hi, lo) combine, on the device. It is bitwise equal to the host combine and 9–34% faster end to end on Trn2. A second change in the same window went further and was slower. It runs Ozaki scheme II entirely on the device, with integer residues and a Chinese-remainder rebuild, and reaches host-fp64 accuracy. But it loses to Ozaki I by 10–38%, because building 17 residues per element on VectorE costs more than the shorter GEMM saves. This post follows the <a href="../../trnblas-fp64-accurate-gemm-on-a-tensor-engine-with-no-fp64-and-the-end-to-end-number-that-lost-first/">2026-11-10 Ozaki post</a>. It is for anyone weighing the integer-residue route to fp64 emulation on hardware without an INT8 matrix path, and for anyone who wants to know where the bytes and launches of an emulated GEMM go.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-10 00:00:00+00:00">November 10, 2026</time></li>
         
           <li class="md-meta__item">

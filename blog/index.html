@@ -5430,6 +5430,48 @@
             in
             
               <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trntensor/" class="md-meta__link">trntensor</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              18 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant"><a class="toclink" href="trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">trntensor: a batched MACE step on Trn2, and the hand kernels the compiler made redundant</a></h2>
+<p>Batched eight structures at a time, the MACE-MP-0b2 energy-plus-forces step takes 21.05 ms per 216-atom structure on one Trn2 logical core, 31× unmodified MACE on all 12 of the same box's host CPUs, with forces within 1.21e-5 of CPU MACE up to 1728 atoms. For the rest of the step, <a href="https://github.com/trnsci/trntensor/releases/tag/v0.27.0">trntensor 0.27.0</a> shipped two hand-written NKI kernels and a way to run the same PyTorch bodies as compiled graphs, and the compiled graphs won: as fast as the kernels (39.8 against 41.9 ms per step), with a backward 4.6× closer to fp64. So <code>"auto"</code> leaves the kernels off. This post is for anyone deciding where hand-written kernels pay on Trainium. The answer here was the equivariant and graph blocks, and not the elementwise chains between them.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
               <a href="category/suite/" class="md-meta__link">suite</a></li>
         
         
@@ -5452,6 +5494,90 @@
     
       <nav class="md-post__action">
         <a href="trnsci-the-psum-bug-that-never-showed/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trnblas/" class="md-meta__link">trnblas</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              14 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt"><a class="toclink" href="trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt/">trnblas: moving fp64-class GEMM onto the device, where the combine paid and the split didn't</a></h2>
+<p>trnblas's <code>gemm_fp64</code> now runs its last host step, the (hi, lo) combine, on the device. It is bitwise equal to the host combine and 9–34% faster end to end on Trn2. A second change in the same window went further and was slower. It runs Ozaki scheme II entirely on the device, with integer residues and a Chinese-remainder rebuild, and reaches host-fp64 accuracy. But it loses to Ozaki I by 10–38%, because building 17 residues per element on VectorE costs more than the shorter GEMM saves. This post follows the <a href="trnblas-fp64-accurate-gemm-on-a-tensor-engine-with-no-fp64-and-the-end-to-end-number-that-lost-first/">2026-11-10 Ozaki post</a>. It is for anyone weighing the integer-residue route to fp64 emulation on hardware without an INT8 matrix path, and for anyone who wants to know where the bytes and launches of an emulated GEMM go.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnblas-moving-fp64-class-gemm-onto-the-device-where-the-combine-paid-and-the-split-didnt/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trnfft/" class="md-meta__link">trnfft</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              11 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses"><a class="toclink" href="trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses/">trnfft: an fp64-class FFT from fp32 arithmetic, and where it loses</a></h2>
+<p>trnfft 0.30.0 adds <code>precision="dw"</code>, a complex FFT that gets 47.4–49.9 correct bits on a Trn2 chip whose engines have no fp64. It is a double-word Stockham FFT, one launch, entirely in SBUF on the Vector engine, and it works because that engine's fp32 arithmetic rounds to nearest even, so error-free transformations are exact there. The concession comes first: host fp64 on 6 threads is faster per point, and the kernel wins only for large batches already on the device. This post is for anyone with an fp64 FFT inside a Trainium pipeline who wants to know when the host round trip can go.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses/">
           Continue reading
         </a>
       </nav>
@@ -5707,133 +5833,6 @@
     
       <nav class="md-post__action">
         <a href="trnsolver-and-trntensor-df-rhf-and-df-mp2-from-500-to-3508-aos-on-one-trn2-chip-and-what-bounds-each-rung/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-05 00:00:00+00:00">November 5, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/practical/" class="md-meta__link">Practical</a>, 
-              <a href="category/suite/" class="md-meta__link">suite</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              8 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over"><a class="toclink" href="trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over/">trnsci: compile on a CPU host, run on Trainium. Neuron compile caches carry over</a></h2>
-<p>A feasibility test in <a href="https://github.com/trnsci/trnsci/issues/118">trnsci#118</a> found that NEFFs compiled on a machine with no Neuron device are reused by a Trn2 box's persistent compile cache, with no <code>neuronx-cc</code> run, a fast first call and the same results. That works because the cache key is a pure function of the program and the compiler configuration, so compiling can move to cheaper CPUs ahead of a hardware window. The window that proved it also failed to keep most of its own cache, which is the practical half of this post. It is for anyone who pays for Trainium time and watches the first call compile.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/trnsparse/" class="md-meta__link">trnsparse</a>, 
-              <a href="category/trnsolver/" class="md-meta__link">trnsolver</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              11 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits"><a class="toclink" href="trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits/">trnsparse and trnsolver: a million-point Gaussian process on one Trn2 chip, and what the hardware actually limits</a></h2>
-<p>An exact Gaussian-process posterior mean at n = 10⁶ now converges on one trn2.3xlarge chip in <a href="https://github.com/trnsci/trnsolver/pull/117#issuecomment-6608478916">813 s</a>. It rests on trnsparse's fused <code>K(X, Y) @ V</code> kernel, which never writes the kernel matrix anywhere: squared distances as one Tensor Engine matmul into PSUM, the exponential on the Scalar Engine reading PSUM directly, then the product with V. The profile then showed that the planning number, 10¹² kernel entries per second per chip, was about <a href="https://github.com/trnsci/trnsparse/issues/93#issuecomment-6598554499">4× too optimistic for fp32</a> even with perfect engine overlap. This post is for anyone running kernel methods or attention-shaped workloads who wants to know which Trainium engine is the real limit.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/suite/" class="md-meta__link">suite</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              10 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them"><a class="toclink" href="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">trnsci: the suite's silent wrong answers, and the float64 rule that came out of them</a></h2>
-<p>Across three Trn2 hardware windows, correctness audits found about 60 silent wrong-result bugs in released versions of all six trnsci libraries. Most were wrong on every backend, so the suite's own pytorch-vs-NKI tests had passed them for months. The fixes taught the suite two things about Trainium: what float64 actually means on a device whose arithmetic is fp32, and that a test is only as independent as its reference. This post is for anyone who has shipped numerical code on Trainium, and for anyone deciding whether to trust ours.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">
           Continue reading
         </a>
       </nav>

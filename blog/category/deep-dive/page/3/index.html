@@ -5437,6 +5437,141 @@
             in
             
               <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnfft/" class="md-meta__link">trnfft</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost"><a class="toclink" href="../../../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">trnfft: on native PyTorch, the launch is the unit of cost</a></h2>
+<p>On the native TorchNeuron device in Neuron SDK 2.33.0, trnfft's N=1024 FFT dropped from 7.56 ms to 0.33 ms. No kernel got faster; there were just fewer launches. When every launch costs a fixed ~0.25 ms, arithmetic barely registers, and the best-fitting shape is one Tensor Engine GEMM accumulating in PSUM, not a sequence of radix stages. The concession comes first: a multithreaded host CPU still beats trnfft at every size and batch measured. For anyone deciding whether a standalone FFT belongs on Trainium: mostly it doesn't, for specific reasons.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnrand/" class="md-meta__link">trnrand</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnrand-from-byte-tiles-to-full-words-on-trn2"><a class="toclink" href="../../../../trnrand-from-byte-tiles-to-full-words-on-trn2/">trnrand: from byte tiles to full words on Trn2</a></h2>
+<p>The <a href="https://trnsci.dev/blog/trnrand-the-integer-multiply-gap-pointed-to-a-better-algorithm/">byte-tile post</a>
+argued that storing each Threefry word as four <code>(128, 1)</code> byte tiles was the representation
+the architecture preferred. On Trn2 with NKI 0.7 that design was correct and slow: the
+kernel was bound by instruction issue, because every instruction did 128 elements of work.
+Widening the tiles to <code>(128, F ≤ 512)</code> and moving the 32-bit adds onto GpSimd's native
+integer path takes <code>trnrand.normal()</code> at 4M elements from 934 ms to 15.9 ms with
+bit-identical output. That result shipped in
+<a href="https://github.com/trnsci/trnrand/releases/tag/v0.8.0">trnrand v0.8.0</a> via PR
+<a href="https://github.com/trnsci/trnrand/pull/62">trnsci/trnrand#62</a>.
+Aten <code>randn</code> is still about 11× faster, and the host CPU still wins at every size measured.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnrand-from-byte-tiles-to-full-words-on-trn2/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnsolver/" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsolver-what-torchcompile-cant-lower-and-a-20-second-eigh"><a class="toclink" href="../../../../trnsolver-what-torchcompile-cant-lower-and-a-20-second-eigh/">trnsolver: what torch.compile can't lower, and a 20-second eigh</a></h2>
+<p>trnsolver's Cholesky, LU solve and QR now compile under <code>torch.compile(backend="neuron", fullgraph=True)</code> on Trn2, and <code>eigh</code> at n=128 dropped from 20.8 s to 1.17 ms. Neither is the triumph it sounds like: first calls of the compiled factorizations take 13–259 s because their loops unroll, and the 1.17 ms <code>eigh</code> runs on the host CPU, which is where aten's <code>linalg_eigh</code> executes for a <code>neuron</code> tensor. The lesson for anyone putting dense linear algebra inside a compiled Trainium graph: a whole-graph, static-shape compile model turns pivoting into cheap data movement, but has no answer yet for convergence loops.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnsolver-what-torchcompile-cant-lower-and-a-20-second-eigh/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
               <a href="../../../trnsparse/" class="md-meta__link">trnsparse</a></li>
         
         
@@ -5730,135 +5865,6 @@ design, silently, with no error.</p>
   </div>
 </article>
       
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-27 00:00:00+00:00">April 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trntensor/" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              7 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode"><a class="toclink" href="../../../../trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode/">trntensor v0.15.0: the caller specifies the error; the library picks the mode</a></h2>
-<p>The precision scaffolding built across v0.11.0–v0.14.0 gave trntensor four accumulation modes. v0.15.0 gives the caller a single number. The question "which mode?" is now the library's problem, not the caller's.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-25 00:00:00+00:00">April 25, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              5 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme"><a class="toclink" href="../../../../trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme/">trnfft: eight hardware runs, one wrong argument, and the Ozaki scheme</a></h2>
-<p>v0.18 ships <code>precision="ozaki"</code> — three BF16 matmuls that together deliver ~1e-5
-relative error where a single BF16 matmul gives ~1e-3. The implementation took an
-afternoon. Getting the benchmark to record a single timing took eight hardware runs
-and produced a "What didn't work" section that was, frankly, humbling.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-24 00:00:00+00:00">April 24, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trntensor/" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              8 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-v0140-four-modes-four-mocks-completing-the-precision-contract"><a class="toclink" href="../../../../trntensor-v0140-four-modes-four-mocks--completing-the-precision-contract/">trntensor v0.14.0: four modes, four mocks — completing the precision contract</a></h2>
-<p><code>precision="dd"</code> previously raised <code>NotImplementedError</code> everywhere — including CPU. v0.14.0 lifts the CPU gate with two named mock functions, completing a four-mode precision scaffolding that is now fully testable without hardware. CUDA programmers evaluating Trainium for iterative or mixed-precision workloads now have a CPU-testable spec for all four accumulation strategies.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trntensor-v0140-four-modes-four-mocks--completing-the-precision-contract/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
       
         
           
@@ -5866,7 +5872,7 @@ and produced a "What didn't work" section that was, frankly, humbling.</p>
 
 
 <nav class="md-pagination">
-  <a class="md-pagination__link" href="../../">1</a> <a class="md-pagination__link" href="../2/">2</a> <span class="md-pagination__current">3</span> <a class="md-pagination__link" href="../4/">4</a> <a class="md-pagination__link" href="../5/">5</a>
+  <a class="md-pagination__link" href="../../">1</a> <a class="md-pagination__link" href="../2/">2</a> <span class="md-pagination__current">3</span> <a class="md-pagination__link" href="../4/">4</a> <a class="md-pagination__link" href="../5/">5</a> <a class="md-pagination__link" href="../6/">6</a>
 </nav>
         
       

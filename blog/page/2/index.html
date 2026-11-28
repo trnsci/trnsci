@@ -5423,6 +5423,133 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-11-05 00:00:00+00:00">November 5, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/practical/" class="md-meta__link">Practical</a>, 
+              <a href="../../category/suite/" class="md-meta__link">suite</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              8 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over"><a class="toclink" href="../../trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over/">trnsci: compile on a CPU host, run on Trainium. Neuron compile caches carry over</a></h2>
+<p>A feasibility test in <a href="https://github.com/trnsci/trnsci/issues/118">trnsci#118</a> found that NEFFs compiled on a machine with no Neuron device are reused by a Trn2 box's persistent compile cache, with no <code>neuronx-cc</code> run, a fast first call and the same results. That works because the cache key is a pure function of the program and the compiler configuration, so compiling can move to cheaper CPUs ahead of a hardware window. The window that proved it also failed to keep most of its own cache, which is the practical half of this post. It is for anyone who pays for Trainium time and watches the first call compile.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsci-compile-on-a-cpu-host-run-on-trainium-neuron-compile-caches-carry-over/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trnsparse/" class="md-meta__link">trnsparse</a>, 
+              <a href="../../category/trnsolver/" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              11 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits"><a class="toclink" href="../../trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits/">trnsparse and trnsolver: a million-point Gaussian process on one Trn2 chip, and what the hardware actually limits</a></h2>
+<p>An exact Gaussian-process posterior mean at n = 10⁶ now converges on one trn2.3xlarge chip in <a href="https://github.com/trnsci/trnsolver/pull/117#issuecomment-6608478916">813 s</a>. It rests on trnsparse's fused <code>K(X, Y) @ V</code> kernel, which never writes the kernel matrix anywhere: squared distances as one Tensor Engine matmul into PSUM, the exponential on the Scalar Engine reading PSUM directly, then the product with V. The profile then showed that the planning number, 10¹² kernel entries per second per chip, was about <a href="https://github.com/trnsci/trnsparse/issues/93#issuecomment-6598554499">4× too optimistic for fp32</a> even with perfect engine overlap. This post is for anyone running kernel methods or attention-shaped workloads who wants to know which Trainium engine is the real limit.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/suite/" class="md-meta__link">suite</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them"><a class="toclink" href="../../trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">trnsci: the suite's silent wrong answers, and the float64 rule that came out of them</a></h2>
+<p>Across three Trn2 hardware windows, correctness audits found about 60 silent wrong-result bugs in released versions of all six trnsci libraries. Most were wrong on every backend, so the suite's own pytorch-vs-NKI tests had passed them for months. The fixes taught the suite two things about Trainium: what float64 actually means on a device whose arithmetic is fp32, and that a test is only as independent as its reference. This post is for anyone who has shipped numerical code on Trainium, and for anyone deciding whether to trust ours.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5703,141 +5830,6 @@
     
       <nav class="md-post__action">
         <a href="../../trntensor-on-trn2-the-planner-earns-its-keep-the-kernels-dont/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnblas/" class="md-meta__link">trnblas</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              10 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnblas-the-odd-shape-cliff-that-wasnt"><a class="toclink" href="../../trnblas-the-odd-shape-cliff-that-wasnt/">trnblas: the odd-shape cliff that wasn't</a></h2>
-<p>An 8191³ GEMM took 1605 s on its first call on Trn2 while 8192³ took 4.4 s, and trnblas blamed three things in turn before finding the cliff in its own benchmark: a lazy <code>torch.randn(device="neuron")</code> inside the timed call. Two fixes from the wrong turns are real and shipped in <a href="https://github.com/trnsci/trnblas/releases/tag/v0.6.0">trnblas v0.6.0</a> via <a href="https://github.com/trnsci/trnblas/pull/51">trnblas#51</a> — the autotune sweep is opt-in, and unaligned shapes now take their ragged edges inside the kernel, which PSUM accumulation and partition-0 tiles make nearly free. The post is for anyone timing first calls on the native TorchNeuron device, and for CUDA programmers who expect "pad to the tile" to cost nothing.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnblas-the-odd-shape-cliff-that-wasnt/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              12 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost"><a class="toclink" href="../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">trnfft: on native PyTorch, the launch is the unit of cost</a></h2>
-<p>On the native TorchNeuron device in Neuron SDK 2.33.0, trnfft's N=1024 FFT dropped from 7.56 ms to 0.33 ms. No kernel got faster; there were just fewer launches. When every launch costs a fixed ~0.25 ms, arithmetic barely registers, and the best-fitting shape is one Tensor Engine GEMM accumulating in PSUM, not a sequence of radix stages. The concession comes first: a multithreaded host CPU still beats trnfft at every size and batch measured. For anyone deciding whether a standalone FFT belongs on Trainium: mostly it doesn't, for specific reasons.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnrand/" class="md-meta__link">trnrand</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              10 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnrand-from-byte-tiles-to-full-words-on-trn2"><a class="toclink" href="../../trnrand-from-byte-tiles-to-full-words-on-trn2/">trnrand: from byte tiles to full words on Trn2</a></h2>
-<p>The <a href="https://trnsci.dev/blog/trnrand-the-integer-multiply-gap-pointed-to-a-better-algorithm/">byte-tile post</a>
-argued that storing each Threefry word as four <code>(128, 1)</code> byte tiles was the representation
-the architecture preferred. On Trn2 with NKI 0.7 that design was correct and slow: the
-kernel was bound by instruction issue, because every instruction did 128 elements of work.
-Widening the tiles to <code>(128, F ≤ 512)</code> and moving the 32-bit adds onto GpSimd's native
-integer path takes <code>trnrand.normal()</code> at 4M elements from 934 ms to 15.9 ms with
-bit-identical output. That result shipped in
-<a href="https://github.com/trnsci/trnrand/releases/tag/v0.8.0">trnrand v0.8.0</a> via PR
-<a href="https://github.com/trnsci/trnrand/pull/62">trnsci/trnrand#62</a>.
-Aten <code>randn</code> is still about 11× faster, and the host CPU still wins at every size measured.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnrand-from-byte-tiles-to-full-words-on-trn2/">
           Continue reading
         </a>
       </nav>

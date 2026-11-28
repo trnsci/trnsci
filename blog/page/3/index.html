@@ -5429,6 +5429,141 @@
             in
             
               <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trnblas/" class="md-meta__link">trnblas</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-the-odd-shape-cliff-that-wasnt"><a class="toclink" href="../../trnblas-the-odd-shape-cliff-that-wasnt/">trnblas: the odd-shape cliff that wasn't</a></h2>
+<p>An 8191³ GEMM took 1605 s on its first call on Trn2 while 8192³ took 4.4 s, and trnblas blamed three things in turn before finding the cliff in its own benchmark: a lazy <code>torch.randn(device="neuron")</code> inside the timed call. Two fixes from the wrong turns are real and shipped in <a href="https://github.com/trnsci/trnblas/releases/tag/v0.6.0">trnblas v0.6.0</a> via <a href="https://github.com/trnsci/trnblas/pull/51">trnblas#51</a> — the autotune sweep is opt-in, and unaligned shapes now take their ragged edges inside the kernel, which PSUM accumulation and partition-0 tiles make nearly free. The post is for anyone timing first calls on the native TorchNeuron device, and for CUDA programmers who expect "pad to the tile" to cost nothing.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnblas-the-odd-shape-cliff-that-wasnt/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trnfft/" class="md-meta__link">trnfft</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost"><a class="toclink" href="../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">trnfft: on native PyTorch, the launch is the unit of cost</a></h2>
+<p>On the native TorchNeuron device in Neuron SDK 2.33.0, trnfft's N=1024 FFT dropped from 7.56 ms to 0.33 ms. No kernel got faster; there were just fewer launches. When every launch costs a fixed ~0.25 ms, arithmetic barely registers, and the best-fitting shape is one Tensor Engine GEMM accumulating in PSUM, not a sequence of radix stages. The concession comes first: a multithreaded host CPU still beats trnfft at every size and batch measured. For anyone deciding whether a standalone FFT belongs on Trainium: mostly it doesn't, for specific reasons.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnfft-on-native-pytorch-the-launch-is-the-unit-of-cost/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trnrand/" class="md-meta__link">trnrand</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnrand-from-byte-tiles-to-full-words-on-trn2"><a class="toclink" href="../../trnrand-from-byte-tiles-to-full-words-on-trn2/">trnrand: from byte tiles to full words on Trn2</a></h2>
+<p>The <a href="https://trnsci.dev/blog/trnrand-the-integer-multiply-gap-pointed-to-a-better-algorithm/">byte-tile post</a>
+argued that storing each Threefry word as four <code>(128, 1)</code> byte tiles was the representation
+the architecture preferred. On Trn2 with NKI 0.7 that design was correct and slow: the
+kernel was bound by instruction issue, because every instruction did 128 elements of work.
+Widening the tiles to <code>(128, F ≤ 512)</code> and moving the 32-bit adds onto GpSimd's native
+integer path takes <code>trnrand.normal()</code> at 4M elements from 934 ms to 15.9 ms with
+bit-identical output. That result shipped in
+<a href="https://github.com/trnsci/trnrand/releases/tag/v0.8.0">trnrand v0.8.0</a> via PR
+<a href="https://github.com/trnsci/trnrand/pull/62">trnsci/trnrand#62</a>.
+Aten <code>randn</code> is still about 11× faster, and the host CPU still wins at every size measured.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnrand-from-byte-tiles-to-full-words-on-trn2/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
               <a href="../../category/trnsolver/" class="md-meta__link">trnsolver</a></li>
         
         
@@ -5714,135 +5849,6 @@ design, silently, with no error.</p>
     
       <nav class="md-post__action">
         <a href="../../trnfft-the-residual-must-stay-fp32/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-27 00:00:00+00:00">April 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnsparse/" class="md-meta__link">trnsparse</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              7 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsparse-what-trainium-thinks-a-sparse-matrix-is"><a class="toclink" href="../../trnsparse-what-trainium-thinks-a-sparse-matrix-is/">trnsparse: what Trainium thinks a sparse matrix is</a></h2>
-<p>Block-sparse attention on a systolic array requires rethinking the data structure before touching the kernel. trnsparse v0.6.0 ships forward and backward NKI attention kernels, K-tiling for head_dim &gt; 128, and — after a week fighting NKI 0.3.0's changed API — a simulator CI gate that actually tests the kernels rather than silently substituting PyTorch.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnsparse-what-trainium-thinks-a-sparse-matrix-is/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-27 00:00:00+00:00">April 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trntensor/" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              7 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode"><a class="toclink" href="../../trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode/">trntensor v0.15.0: the caller specifies the error; the library picks the mode</a></h2>
-<p>The precision scaffolding built across v0.11.0–v0.14.0 gave trntensor four accumulation modes. v0.15.0 gives the caller a single number. The question "which mode?" is now the library's problem, not the caller's.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trntensor-v0150-the-caller-specifies-the-error-the-library-picks-the-mode/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-25 00:00:00+00:00">April 25, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              5 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme"><a class="toclink" href="../../trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme/">trnfft: eight hardware runs, one wrong argument, and the Ozaki scheme</a></h2>
-<p>v0.18 ships <code>precision="ozaki"</code> — three BF16 matmuls that together deliver ~1e-5
-relative error where a single BF16 matmul gives ~1e-3. The implementation took an
-afternoon. Getting the benchmark to record a single timing took eight hardware runs
-and produced a "What didn't work" section that was, frankly, humbling.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnfft-eight-hardware-runs-one-wrong-argument-and-the-ozaki-scheme/">
           Continue reading
         </a>
       </nav>
