@@ -10,6 +10,9 @@ One energy-plus-forces step of the open MACE-MP-0b2 potential on a 216-atom slab
 
 <!-- more -->
 
+!!! warning "Update (2026-11-28)"
+    The 1728-atom force comparison marked "not checked" below has since run: forces are within 1.21e-5 relative and energies within 0.0113 meV/atom of CPU MACE ([trnsci#183](https://github.com/trnsci/trnsci/issues/183#issuecomment-7197197132)). The model-level invariance, equivariance and finite-difference checks listed as pending have also passed on the device. Batched timings and the full-host CPU baseline are in the [follow-up post](2026-11-28-mlip-batching-regions.md).
+
 !!! note "Code status"
     | piece | PR | release |
     |---|---|---|
