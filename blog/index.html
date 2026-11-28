@@ -5424,6 +5424,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/suite/" class="md-meta__link">suite</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsci-the-psum-bug-that-never-showed"><a class="toclink" href="trnsci-the-psum-bug-that-never-showed/">trnsci: the PSUM bug that never showed</a></h2>
+<p>Five trnsci libraries opened their matmul accumulation groups in a way the NKI documentation calls undefined behaviour on NeuronCore-v3, the core in Trn2. Device conformance in Trn2 windows 3 to 7 had passed with it. The fix, validated in Trn2 window 8, changed no output bit the suite measured and no timing beyond run-to-run noise. This post explains why that was still worth a suite-wide fix, what PSUM's accumulation groups are, and why the NKI simulator in CI never warned. It is for NKI kernel authors and for anyone who relies on the suite's bitwise-reproducibility promise.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnsci-the-psum-bug-that-never-showed/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-25 00:00:00+00:00">November 25, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5792,48 +5834,6 @@
     
       <nav class="md-post__action">
         <a href="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-04 00:00:00+00:00">November 4, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              11 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-spherical-harmonic-transforms-and-how-close-plain-pytorch-gets-on-trainium"><a class="toclink" href="trnfft-spherical-harmonic-transforms-and-how-close-plain-pytorch-gets-on-trainium/">trnfft: spherical harmonic transforms, and how close plain PyTorch gets on Trainium</a></h2>
-<p>trnfft's new spherical harmonic transform, <code>trnfft.sht</code>, runs its forward <a href="https://github.com/trnsci/trnfft/pull/152#issuecomment-6613524387">8.5–28× faster</a> than fp64 ducc0 on the same Trn2 box, while its inverse is <a href="https://github.com/trnsci/trnfft/issues/156">26× slower</a> than its own forward at L = 511, F = 1024, nearly all of the gap spent in two <code>torch.flip</code> calls. The Legendre stage is a ragged batch of matmuls against fixed tables, and the hand-written NKI kernel that holds those tables stationary in SBUF beats a carefully padded plain-PyTorch version by only <a href="https://github.com/trnsci/trnfft/pull/157#issuecomment-6617354400">1.2–2.2× at large batch, and loses to it by 1.5–1.6× at one field</a>: what plain PyTorch can't do on the device is the FFT, and the naive per-m loop never gets past compile. This is for anyone weighing Trainium for spectral-transform models in weather and climate, and for anyone deciding how much of that work needs a library at all.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnfft-spherical-harmonic-transforms-and-how-close-plain-pytorch-gets-on-trainium/">
           Continue reading
         </a>
       </nav>
