@@ -22,14 +22,15 @@ pytest.importorskip("trnblas")
 pytest.importorskip("trntensor")
 trnsolver = pytest.importorskip("trnsolver")
 
-if (
-    not hasattr(trnsolver, "density_purification")
-    or "transforms" not in inspect.signature(trnsolver.density_purification).parameters
-):
-    pytest.skip(
-        "needs trnsolver density_purification(..., transforms=) (trnsolver#154)",
-        allow_module_level=True,
-    )
+# The SCF runs need trnsolver#154 (density_purification with transforms=, the
+# fixed-iteration Newton-Schulz); the building-block tests do not.
+HAS_154 = hasattr(trnsolver, "density_purification") and (
+    "transforms" in inspect.signature(trnsolver.density_purification).parameters
+)
+needs_154 = pytest.mark.skipif(
+    not HAS_154,
+    reason="needs trnsolver density_purification(..., transforms=) (trnsolver#154)",
+)
 
 import scf_staged_precision as scf  # noqa: E402
 
@@ -91,7 +92,8 @@ def test_jk_gemm_matches_trntensor():
     import trntensor
 
     sysm = scf.h2_lattice(4)
-    X, _ = scf.inv_sqrt_host64(sysm.S)
+    w, V = torch.linalg.eigh(sysm.S)
+    X = (V / w.sqrt()) @ V.T  # S^{-1/2}
     _, U = torch.linalg.eigh(X.T @ sysm.H @ X)  # core-guess projector
     C = X @ U[:, : sysm.nocc]
     P = C @ C.T
@@ -105,6 +107,7 @@ def test_jk_gemm_matches_trntensor():
     assert torch.allclose(K, K0, atol=1e-12, rtol=0)
 
 
+@needs_154
 def test_synthetic_modes_agree():
     rows = run("h2-lattice:4", "a", "b", "c", "fp32")
     by = check_modes(rows)
@@ -118,11 +121,13 @@ def test_synthetic_modes_agree():
     assert abs(by["fp32"].energy_error) > 100 * E_TOL
 
 
+@needs_154
 def test_dollars_follow_wall_time():
     (r,) = run("h2-lattice:2", "a", extra=["--rate-per-day", "86400"])
     assert r.dollars == pytest.approx(r.wall_s)
 
 
+@needs_154
 def test_budget_stops_cleanly(tmp_path):
     out = tmp_path / "scf.jsonl"
     (r,) = run("h2-lattice:4", "a", extra=["--budget-s", "1e-9", "--json", str(out)])
@@ -131,17 +136,20 @@ def test_budget_stops_cleanly(tmp_path):
     assert row["stop"] == "budget" and row["mode"] == "a"
 
 
+@needs_154
 def test_ff_reductions():
     rows = run("h2-lattice:4", "a", "b", "c", extra=["--reduction", "ff"])
     check_modes(rows)
 
 
+@needs_154
 def test_pyscf_water_rhf():
     pytest.importorskip("pyscf")
     rows = run("pyscf:water", "a", "b", "c", extra=["--pyscf-check"])
     check_modes(rows)
 
 
+@needs_154
 def test_pyscf_water_rks():
     pytest.importorskip("pyscf")
     rows = run(
@@ -150,6 +158,7 @@ def test_pyscf_water_rks():
     check_modes(rows)
 
 
+@needs_154
 def test_lo_stage_with_fp64_class_jk():
     """--lo-jk fp64: fp32 purification and commutator, gemm_fp64 J/K, early."""
     rows = run("h2-lattice:4", "a", "b", "c", extra=["--lo-jk", "fp64"])
@@ -157,11 +166,13 @@ def test_lo_stage_with_fp64_class_jk():
     assert "fp32p" in by["b"].levels
 
 
+@needs_154
 def test_step_budget_skips_modes():
     rows = run("h2-lattice:2", "a", "b", extra=["--step-budget-s", "1e-9"])
     assert rows == []
 
 
+@needs_154
 def test_summarize_and_ref_only(tmp_path, capsys):
     out = tmp_path / "scf.jsonl"
     run("h2-lattice:2", "a", "b", extra=["--json", str(out)])
@@ -172,6 +183,7 @@ def test_summarize_and_ref_only(tmp_path, capsys):
     assert "| h2-lattice:2 |" in table and "| b |" in table
 
 
+@needs_154
 def test_warmup(tmp_path):
     out = tmp_path / "scf.jsonl"
     assert run("h2-lattice:2", "a", extra=["--warmup-only", "--json", str(out)]) == []

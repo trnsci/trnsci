@@ -646,7 +646,7 @@ def inv_sqrt_host64(S: torch.Tensor) -> tuple[torch.Tensor, float]:
     import trnsolver
 
     lam = torch.linalg.eigvalsh(S)  # O(n^3) once; picks a safe iteration schedule
-    s = float(min(torch.linalg.matrix_norm(S, "fro"), torch.linalg.matrix_norm(S, 1)))
+    s = float(min(torch.linalg.matrix_norm(S), torch.linalg.matrix_norm(S, 1)))
     cond = 2.0 * s / float(lam[0])
     from trnsolver import matfun
 

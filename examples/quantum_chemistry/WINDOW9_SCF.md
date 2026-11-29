@@ -170,4 +170,3 @@ Every fp64-class product here goes through `trnblas.ozaki.reference_gemm` (`--oz
 | benzene (114 / 558) | b3lyp | b | fp32 | 12 | fp32 7, ozaki8 5 (8) | -2.8e-13 | 241 (241 / 0 / 0 / 0) | 0.64 | 0.64 |
 | benzene (114 / 558) | b3lyp | c | fp32 | 14 | fp32 6, ozaki5 3, ozaki6 3, ozaki7 2 (7) | +2.1e-11 | 372 (0 / 93 / 136 / 143) | 0.99 | 0.56 |
 | benzene (114 / 558) | b3lyp | fp32 | fp32 | 10, fp32 floor | fp32 10 | +1.5e-04 | 0 | 0 | 0 |
-
