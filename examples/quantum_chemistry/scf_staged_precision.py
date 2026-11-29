@@ -440,6 +440,15 @@ def ozaki_level(k: int) -> Level:
     return Level(f"ozaki{k}", k)
 
 
+def parse_level(name: str) -> Level:
+    """``fp32``, ``fp32p``, ``host64`` or ``ozaki<k>``."""
+    if name in ("fp32", "fp32p", "host64"):
+        return Level(name)
+    if name.startswith("ozaki") and name[len("ozaki") :].isdigit():
+        return ozaki_level(int(name[len("ozaki") :]))
+    raise ValueError(f"unknown level {name!r} (fp32, fp32p, host64, ozaki<k>)")
+
+
 # ----------------------------------------------------------------------
 # Building blocks
 # ----------------------------------------------------------------------
@@ -810,6 +819,34 @@ class SCF:
         P, _ = self.density(self.sys.H, HOST64, 0)
         return P, occ_factor(P, n_occ)
 
+    def warmup(self, names, deadline: float | None = None) -> dict[str, float]:
+        """One iteration's products at each level, untimed: the commutator,
+        a short purification and the J/K build. Their first calls compile
+        the device kernels (gemm_fp64 per slice count and K, trntensor's DF
+        kernels, the eager fp32 purification ops); the NEFF cache keeps them
+        for the timed runs and for later processes. Seconds per level."""
+        if self.args.guess == "minao" and self.sys.mol is not None:
+            P, L, F, _ = self.initial()
+        else:
+            P, L = self.guess()
+            F, _ = self.fock(P, L, HOST64, lambda name: contextlib.nullcontext())
+        out = {}
+        for name in names:
+            if deadline is not None and time.perf_counter() > deadline:
+                print(f"  warm-up {name}: skipped, step budget spent", flush=True)
+                continue
+            level = parse_level(name)
+            t0 = time.perf_counter()
+            self.commutator(F, P, level)
+            self.density(F, level, self.args.min_purify_iters)
+            self.fock(P, L, level, lambda name: contextlib.nullcontext())
+            out[name] = round(time.perf_counter() - t0, 2)
+            print(f"  warm-up {name}: {out[name]:.1f} s", flush=True)
+        self.gemms.stats.clear()
+        self._route.clear()
+        self._sx.clear()
+        return out
+
     def run(self, mode: str, e_ref: float | None = None) -> ModeResult:
         a = self.args
         minao = a.guess == "minao" and self.sys.mol is not None
@@ -1128,6 +1165,23 @@ def parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--verbose", "-v", action="store_true")
     ap.add_argument(
+        "--warmup",
+        action="store_true",
+        help="before the modes, one untimed iteration's products at each --warmup-levels "
+        "level (compiles the device kernels)",
+    )
+    ap.add_argument(
+        "--warmup-only",
+        action="store_true",
+        help="build, warm up (no reference), run no mode: the compile step of a window",
+    )
+    ap.add_argument(
+        "--warmup-levels",
+        nargs="+",
+        default=["fp32", "ozaki8", "ozaki7", "ozaki6", "ozaki5", "ozaki4"],
+        help="levels to warm up, in order (a and b need fp32 and ozaki8; c also 4-7)",
+    )
+    ap.add_argument(
         "--ref-only",
         action="store_true",
         help="build (and cache) the integrals and the reference, run no mode",
@@ -1210,6 +1264,8 @@ def summarize(paths) -> str:
     for p in paths:
         with open(p) as f:
             rows += [json.loads(line) for line in f if line.strip()]
+    warm_rows = [r for r in rows if r["mode"] == "warmup"]
+    rows = [r for r in rows if r["mode"] != "warmup"]
 
     def key(r):
         return (r["system"], r.get("xc"), r.get("device"))
@@ -1243,6 +1299,9 @@ def summarize(paths) -> str:
             f"| {r['wall_s']:.1f} | {r['wall_warm_s']:.1f} | {r['dollars_warm']:.4f} | {ratio} "
             f"| {sum(calls.values())} ({split}) | {c_ratio} | {p_ratio} |"
         )
+    for r in warm_rows:
+        lv = ", ".join(f"{k} {v:.0f} s" for k, v in r["warmup"].items())
+        out.append(f"\nwarm-up (compile) {r['system']} on {r.get('device')}: {lv}")
     return "\n".join(out)
 
 
@@ -1296,7 +1355,7 @@ def _main(args) -> list[ModeResult]:
         f"X = S^-1/2 (host fp64 Newton-Schulz): ||X S X - I||_F {xres:.1e}, {time.perf_counter() - t0:.2f} s"
     )
     e_ref = args.ref_energy
-    if e_ref is None and not args.no_ref:
+    if e_ref is None and not args.no_ref and not args.warmup_only:
         t0 = time.perf_counter()
         e_ref = reference_energy(sysm, X, args)
         print(
@@ -1320,6 +1379,26 @@ def _main(args) -> list[ModeResult]:
             )
     gemms = Gemms(args.device, args.ozaki)
     scf = SCF(sysm, X, args, gemms)
+    warm = {}
+    if args.warmup or args.warmup_only:
+        deadline = t_step + args.step_budget_s - 30.0 if args.step_budget_s else None
+        print("warm-up:", flush=True)
+        warm = scf.warmup(args.warmup_levels, deadline)
+        if args.json and args.warmup_only:
+            with open(args.json, "a") as f:
+                row = dict(
+                    mode="warmup",
+                    system=sysm.name,
+                    nao=sysm.nao,
+                    naux=sysm.naux,
+                    device=args.device,
+                    xc=args.xc,
+                    warmup=warm,
+                    torch=torch.__version__,
+                )
+                f.write(json.dumps(row) + "\n")
+    if args.warmup_only:
+        return []
     rows = []
     for mode in args.modes:
         if (
@@ -1347,6 +1426,7 @@ def _main(args) -> list[ModeResult]:
                 xc=args.xc,
                 reduction=args.reduction,
                 lo_jk=args.lo_jk,
+                warmup=warm,
                 switch_dd=args.switch_dd,
                 c_factor=args.c_factor,
                 torch=torch.__version__,

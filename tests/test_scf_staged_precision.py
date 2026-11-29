@@ -170,3 +170,18 @@ def test_summarize_and_ref_only(tmp_path, capsys):
     assert scf.main(["--summarize", str(out)]) == []
     table = capsys.readouterr().out
     assert "| h2-lattice:2 |" in table and "| b |" in table
+
+
+def test_warmup(tmp_path):
+    out = tmp_path / "scf.jsonl"
+    assert run("h2-lattice:2", "a", extra=["--warmup-only", "--json", str(out)]) == []
+    row = json.loads(out.read_text().splitlines()[0])
+    assert row["mode"] == "warmup" and set(row["warmup"]) >= {
+        "fp32",
+        "ozaki8",
+        "ozaki4",
+    }
+    (r,) = run(
+        "h2-lattice:2", "c", extra=["--warmup", "--warmup-levels", "fp32", "ozaki8"]
+    )
+    assert r.converged

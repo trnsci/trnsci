@@ -14,6 +14,7 @@ The **deciding number** is the cost ratio of mode a to mode c (and to mode b) at
 - In window 8, fp64-class purification (`ozaki`) ran 30–90× slower than host `eigh`, mostly from per-GEMM split, combine and transfer overhead (trnsolver#154).
 - trnblas 0.15.0 moves the combine onto the device (trnblas#137). The split still runs every call, and the constant DF tensor B is re-split every iteration.
 - The sizes below are chosen so that every step fits 19 minutes under the window-8 per-call cost. Each mode also stops itself at `--budget-s` (1080 s), and a step stops at `--step-budget-s`.
+- Kernel compiles happen on the box, as the first device steps (2 and 8).
 
 ## 0. Setup (about 5 min)
 
@@ -45,33 +46,46 @@ export HOST="env OMP_NUM_THREADS=12"
 
 Each step fits 19 minutes. The outer `timeout` is a hard stop. JSON rows are appended to `$J` as each mode finishes, so a step that is cut off keeps its finished modes.
 
-| # | command | est. (cold NEFF cache) | decides / records |
-|---|---|---|---|
-| 1 | `pytest -q tests/test_scf_staged_precision.py` | 1 min | the box's CPU reproduces the CPU table below (emulated Ozaki) |
-| 2 | `timeout 1140 $RUN python $S --system pyscf:water --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 3–10 min (compile-bound; a ≈ 450 `gemm_fp64` calls) | device smoke for every route: fp32 purification with `transforms="host64"` on the device, trntensor fp32 DF J/K, `gemm_fp64` at 5/7/8 slices. Energies must match the CPU table to 1e-10 (a) and 1e-9 (b, c). |
-| 3 | `timeout 1140 $RUN python $S --system pyscf:benzene --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 4–10 min (a ≈ 420 calls) | first real E4 row (n_ao 114) |
-| 4 | `timeout 1140 $RUN python $S --system pyscf:benzene --device neuron --modes b c --lo-jk fp64 --json $J --step-budget-s 1080` | 3–6 min | is the switch cost from fp32 J/K? On the CPU, fp64-class J/K in the fp32 stage cut b's fp64-class iterations from 6 to 4. |
-| 5 | `timeout 1140 $RUN python $S --system pyscf:water --xc b3lyp --device neuron --modes a b c fp32 --json $J --step-budget-s 1080`, then the same with `pyscf:benzene` | 2–6 min each | DF-RKS. XC runs on the host in fp64, the same in every mode. |
-| 6 | `timeout 1140 $HOST python $S --system pyscf:alkane10 --cache-dir $C --ref-only`, then the same for `pyscf:alkane20` | 2–8 min total | integrals (PySCF in-core, cached in `$C`) and the host fp64 reference (cached) |
-| 7 | `timeout 1140 $RUN python $S --system pyscf:alkane10 --device neuron --cache-dir $C --modes a b c fp32 --json $J --step-budget-s 1080` | 4–12 min | n_ao 250 |
-| 8 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes a --json $J --step-budget-s 1080 -v` | 3–12 min | **the largest planned size** (n_ao 490): mode a alone |
-| 9 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes b c fp32 --json $J --step-budget-s 1080 -v` | 2–8 min | b and c at n_ao 490 |
-| 10 | stretch, gated on step 8 (below): `$HOST ... --system pyscf:alkane30 --cache-dir $C --ref-only`, then `$RUN ... pyscf:alkane30 --modes a` and `... --modes b c` (each with `--cache-gb 20`) | 19 min each | n_ao 730 |
-| 11 | stretch: the same for `pyscf:alkane40`, with `--cache-gb 40` | 19 min each | n_ao 970 |
-| 12 | `python $S --summarize $J` | – | the table to post on trnsci#172 |
+Nothing in this PR was compiled for the device beforehand: there was no NKI simulator or neuronx-cc run off the box. **Compiles are therefore the first device step.**
 
-Steps 2–5 are the minimum useful set. Steps 6–9 give the size trend.
+`--warmup-only` runs one untimed iteration's products at each precision level, in this order:
+- `fp32`: trntensor's DF kernels and the eager fp32 SP2 ops;
+- `ozaki8`, then `ozaki7` down to `ozaki4`: the `gemm_fp64` NEFFs for every K of that system.
+
+The NEFF cache keeps them, so the timed modes later run warm. It records the seconds per level, which is the cold-compile cost, as a `warmup` row.
+
+| # | command | est. | decides / records |
+|---|---|---|---|
+| 1 | `pytest -q tests/test_scf_staged_precision.py` | 1 min | the box's CPU reproduces the CPU table below (emulated Ozaki, libraries pinned to their pytorch backends) |
+| 2 | **compile:** `for s in water benzene alkane10; do timeout 1140 $RUN python $S --system pyscf:$s --device neuron --cache-dir $C --warmup-only --json $J --step-budget-s 1080; done` | 5–19 min each (cold) | compile cost per level and system. The first call through each route doubles as the device smoke test: fp32 SP2 with `transforms="host64"`, trntensor fp32 DF J/K, and `gemm_fp64` at 4–8 slices. |
+| 3 | `timeout 1140 $RUN python $S --system pyscf:water --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 1–3 min warm (a ≈ 440 `gemm_fp64` calls) | energies must match the CPU table to 1e-10 (a) and 1e-9 (b, c) |
+| 4 | `timeout 1140 $RUN python $S --system pyscf:benzene --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 2–6 min (a ≈ 410 calls) | first real E4 row (n_ao 114) |
+| 5 | `timeout 1140 $RUN python $S --system pyscf:benzene --device neuron --modes b c --lo-jk fp64 --json $J --step-budget-s 1080` | 2–5 min | is the switch cost from fp32 J/K? On the CPU, fp64-class J/K in the fp32 stage cut b's fp64-class iterations from 6 to 4. |
+| 6 | `timeout 1140 $RUN python $S --system pyscf:water --xc b3lyp --device neuron --modes a b c fp32 --json $J --step-budget-s 1080`, then the same with `pyscf:benzene` | 1–6 min each | DF-RKS (XC on the host in fp64, the same in every mode); the shapes are the RHF ones, already compiled |
+| 7 | `timeout 1140 $RUN python $S --system pyscf:alkane10 --device neuron --cache-dir $C --modes a b c fp32 --json $J --step-budget-s 1080` | 3–10 min | n_ao 250 |
+| 8 | `timeout 1140 $HOST python $S --system pyscf:alkane20 --cache-dir $C --ref-only`, then **compile:** `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --warmup-only --json $J --step-budget-s 1080` | 2–5 min, then up to 19 min | integrals and host fp64 reference (cached in `$C`), then the alkane20 NEFFs. If the warm-up hits its budget before `ozaki4`, c compiles its remaining levels inside step 10. |
+| 9 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes a --json $J --step-budget-s 1080 -v` | 2–10 min | **the largest planned size** (n_ao 490): mode a alone |
+| 10 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes b c fp32 --json $J --step-budget-s 1080 -v` | 2–8 min | b and c at n_ao 490 |
+| 11 | stretch, gated on step 9 (below): `$HOST ... --system pyscf:alkane30 --cache-dir $C --ref-only`; `$RUN ... --warmup-only`; then `$RUN ... --modes a` and `... --modes b c`, each with `--cache-gb 20` | 19 min each | n_ao 730 |
+| 12 | stretch: the same for `pyscf:alkane40`, with `--cache-gb 40` | 19 min each | n_ao 970 |
+| 13 | `python $S --summarize $J` | – | the table to post on trnsci#172 |
+
+Steps 2–6 are the minimum useful set. Steps 7–10 give the size trend.
 
 ### Gates
 
-- **After step 2.** Anything that raises is a library bug on the device path. File it, then continue with what works: `--modes b c` if only `gemm_fp64` fails, and `--lo-jk fp64` if only trntensor fp32 fails.
-  - If a mode-a energy differs from the CPU value by more than 1e-10, record it. `gemm_fp64` is bitwise `reference_gemm` and the host steps are identical, so a difference points to the device fp32 purification or DF kernels, which only modes b and c use.
-- **Stretch (step 10).** Go only if step 8's mode-a `wall_warm_s` is at most 5 min. Flop scaling gives (730/490)³ = 3.3×, so 5 min becomes 16.5 min.
-- **Stretch (step 11).** Go only if step 8's `wall_warm_s` is at most 2 min ((970/490)³ = 7.8×) and step 6 built alkane20 in under 3 min. The alkane40 build holds about 35 GB in two copies, and its host fp64 reference takes an estimated 4–6 min on 12 threads.
+- **After step 2.** Anything that raises is a library bug on the device path. File it, then continue with what works:
+  - `--modes b c` with `--warmup-levels fp32` if only `gemm_fp64` fails;
+  - `--lo-jk fp64` if only trntensor's fp32 DF kernels fail.
+- **Mode-a energy (step 3).** If it differs from the CPU value by more than 1e-10, record it. `gemm_fp64` is bitwise `reference_gemm`, and the host steps are identical.
+- **Stretch (step 11).** Go only if step 9's mode-a `wall_s` is at most 5 min. Flop scaling gives (730/490)³ = 3.3×, so 5 min becomes 16.5 min.
+- **Stretch (step 12).** Go only if step 9's `wall_s` is at most 2 min ((970/490)³ = 7.8×) and step 8 built alkane20 in under 3 min. The alkane40 build holds about 35 GB in two copies, and its host fp64 reference is estimated at 4–6 min on 12 threads.
 - **Budget stop.** A mode that stops on `budget` is still a result. Record its per-iteration time with `--history` and the projected iteration count from the CPU table.
 - **Spare time.** Sweep the switch knobs on benzene and alkane20:
   - `--switch-dd 1e-4 1e-6` (mode b);
   - `--c-factor 1e-1 1e-3` and `--c-final-slices 8` (mode c).
+
+**Times after a warm-up.** `wall_s` is the steady-state time, and $ per converged SCF uses it. Without a warm-up, `wall_warm_s` estimates the compile-free time: the first iteration at each level is replaced by the median of that level's later iterations.
 
 ## Where the time goes (per SCF iteration)
 
@@ -107,7 +121,7 @@ On that basis:
 ## What to record on trnsci#172
 
 1. The `--summarize` table: final E err, iterations, levels, wall time and warm wall time, $ per SCF, the a/b and a/c ratios, and `gemm_fp64` call counts. Note whether the NEFF cache was cold.
-2. The per-stage split for mode a and the best of b and c: the `stages` field (jk / density / diis / fock / factor / xc), and `gemm` per route and stage.
+2. The compile cost per level (the `warmup` rows) and the per-stage split for mode a and the best of b and c: the `stages` field (jk / density / diis / fock / factor / xc), and `gemm` per route and stage.
 3. Device energies against the CPU table: equal for a; for b and c, within 1e-9 of the reference.
 4. Whether `--lo-jk fp64` changes b's fp64-class iteration count on the device as it did on the CPU.
 5. The largest size run, and the projected size for a 19-minute mode-a step.
