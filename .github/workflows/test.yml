@@ -78,7 +78,9 @@ jobs:
           pip install pytest
           pip install --extra-index-url https://pip.repos.neuron.amazonaws.com "nki>=0.3.0"
       - name: Runner CPU (simulated arithmetic runs on numpy)
-        run: lscpu | grep -E "^Model name|avx512f" -o | sort -u
+        run: |
+          lscpu | grep -E "^Model name" || true
+          grep -o -m1 avx512f /proc/cpuinfo || echo "no avx512f"
       - name: Edge chunks on the simulated kernels
         env:
           TRNSPARSE_USE_SIMULATOR: "1"
