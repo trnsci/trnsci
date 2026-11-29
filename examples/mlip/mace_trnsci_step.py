@@ -74,9 +74,20 @@ def to_dev(batch: dict, dev: torch.device) -> dict:
 
 
 class Graph:
-    """Per-neighbour-list state: indices on the device and their plans."""
+    """Per-neighbour-list state: indices on the device and their plans.
 
-    def __init__(self, batch_host: dict, batch_dev: dict, edge_padding=None) -> None:
+    ``edge_chunk > 0`` also builds the receiver-tile edge chunks
+    (``edge_chunk.EdgeChunks``) the interactions then use for conv_tp + the
+    message sum; ``chunked`` switches them on and off (``--chunk-check``)."""
+
+    def __init__(
+        self,
+        batch_host: dict,
+        batch_dev: dict,
+        edge_padding=None,
+        edge_chunk: int = 0,
+        edge_chunk_mode: str = "recompute",
+    ) -> None:
         import trnsparse
 
         ei = batch_host["edge_index"]
@@ -93,6 +104,26 @@ class Graph:
         self.sender = self.edge_index[0]
         self.receiver = self.edge_index[1]
         self.species = batch_host["node_attrs"].argmax(-1).to(dev)
+        self.chunks, self.chunk_mode, self.chunked = None, edge_chunk_mode, False
+        self.chunk_s = 0.0
+        if edge_chunk and edge_chunk < self.E - (
+            0 if edge_padding is None else int(edge_padding.sum())
+        ):
+            import edge_chunk as ec
+
+            t0 = time.perf_counter()
+            self.chunks = ec.EdgeChunks(
+                ei[1],
+                ei[0],
+                self.N,
+                edge_padding,
+                edge_chunk,
+                dev,
+                sender_dev=self.sender,
+                splan=self.splan,
+            )
+            self.chunk_s = time.perf_counter() - t0
+            self.chunked = True
 
 
 @contextlib.contextmanager
@@ -237,6 +268,7 @@ def install(model, g: Graph, rec: list | None = None, torch_path=()):
             li=li,
             residual=residual,
             tp=tp,
+            F_out=spec.dim_out,
         ):
             if lammps_class is not None:
                 raise NotImplementedError("LAMMPS path not covered")
@@ -252,13 +284,33 @@ def install(model, g: Graph, rec: list | None = None, torch_path=()):
                 tp_w = tp_w * cutoff
                 dens = dens * cutoff
             density = blk("B", f"segment_sum density L{li} (F=1)", segsum_r, dens)
-            x = blk(
-                "B", f"gather node_feats[sender] L{li} (F={h.shape[1]})", gather_s, h
-            )
-            mji = blk("A1", f"conv_tp L{li}", tp, x, edge_attrs, tp_w)
-            message = blk(
-                "B", f"segment_sum messages L{li} (F={mji.shape[1]})", segsum_r, mji
-            )
+            if g.chunks is not None and g.chunked:
+                # edge_chunk.py: conv_tp + receiver sum by receiver tiles; the
+                # [E, F] messages never exist (bitwise equal to the branch below)
+                def chunked(h, y, w, tp=tp, F=F_out):
+                    import edge_chunk as ec
+
+                    return ec.chunked_conv_sum(h, y, w, tp, g.chunks, F, g.chunk_mode)
+
+                message = blk(
+                    "A1",
+                    f"conv_tp + segment_sum L{li} (F={F_out}, {len(g.chunks.chunks)} chunks)",
+                    chunked,
+                    h,
+                    edge_attrs,
+                    tp_w,
+                )
+            else:
+                x = blk(
+                    "B",
+                    f"gather node_feats[sender] L{li} (F={h.shape[1]})",
+                    gather_s,
+                    h,
+                )
+                mji = blk("A1", f"conv_tp L{li}", tp, x, edge_attrs, tp_w)
+                message = blk(
+                    "B", f"segment_sum messages L{li} (F={mji.shape[1]})", segsum_r, mji
+                )
             message = it.linear(message) / (density + 1)
             if not residual:
                 message = it.skip_tp(message, node_attrs)
@@ -365,6 +417,8 @@ class Step:
         batch=None,
         fuse=(),
         model_cpu=None,
+        edge_chunk=0,
+        edge_chunk_mode="recompute",
         **bucket,
     ):
         import batching
@@ -379,6 +433,9 @@ class Step:
         self.keys = ("energy", "forces")
         self.keys += ("node_energy",) * bool(node_energy) + ("stress",) * bool(stress)
         self.atoms_list = atoms_list
+        self.edge_chunk, self.edge_chunk_mode = int(edge_chunk or 0), edge_chunk_mode
+        if self.edge_chunk and mode != "trnsci":
+            raise ValueError("edge chunks (--edge-chunk) need mode='trnsci'")
         if batch is None:
             batch = batching.make_batch(atoms_list, model, **bucket)
         self.batch_host, self.info = batch
@@ -391,6 +448,8 @@ class Step:
                 self.batch_host,
                 self.batch,
                 pad if self.info.e_pad > self.info.e_real else None,
+                edge_chunk=self.edge_chunk,
+                edge_chunk_mode=edge_chunk_mode,
             )
 
     def __enter__(self):
@@ -474,7 +533,91 @@ class Step:
             batch=batching.isolate(self.batch_host, self.info, i),
             fuse=self.fuse,
             model_cpu=self.model_cpu,
+            edge_chunk=self.edge_chunk,
+            edge_chunk_mode=self.edge_chunk_mode,
         )
+
+
+def _same(a, b) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    return bool(torch.equal(a, b))
+
+
+def chunk_check(step: Step, bitwise: bool, warm: int = 2) -> dict:
+    """The step with its edge chunks (``--edge-chunk``) against the same step,
+    same process and shapes, with the ``[E, F]`` messages materialised. With
+    ``bitwise`` any difference in energy, forces (or stress) raises.
+
+    Warmed up as ``split_check``. Where the unchunked step does not fit in
+    device memory, run the chunked step alone and compare its
+    ``out_sha256`` across runs instead. The stress is compared to a
+    tolerance only: it is not reproducible run to run (CPU, unchunked too)."""
+    g = step.g
+    if g is None or g.chunks is None:
+        raise ValueError("chunk_check needs a trnsci Step with edge chunks")
+    outs = {}
+    try:
+        for chunked in (True, False):
+            g.chunked = chunked
+            with step:
+                for _ in range(warm):
+                    step.run()
+                outs[chunked] = step.run()
+    finally:
+        g.chunked = True
+    a, b = outs[True], outs[False]
+    # energy and forces; the stress (virial) of the trnsci step is not
+    # reproducible run to run on the CPU even unchunked, so it is reported
+    res = {k: _same(a.get(k), b.get(k)) for k in ("energy", "forces")}
+    res["bitwise"] = res["energy"] and res["forces"]
+    if a.get("stress") is not None:
+        res["dS_max"] = float((a["stress"].double() - b["stress"].double()).abs().max())
+    res["dE_max_eV"] = float((a["energy"].double() - b["energy"].double()).abs().max())
+    res["dF_max_eV_A"] = float(
+        (a["forces"].double() - b["forces"].double()).abs().max()
+    )
+    res["sha256_chunked"] = out_sha256(a)
+    res["sha256_unchunked"] = out_sha256(b)
+    if bitwise and not res["bitwise"]:
+        raise AssertionError(
+            f"edge-chunked step differs from the unchunked step: {res}"
+        )
+    return res
+
+
+def out_sha256(out: dict, keys=("energy", "forces")) -> str:
+    """sha256 of the step's energies and forces (host bytes): two runs are
+    bitwise equal exactly when their hashes are."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for k in keys:
+        v = out.get(k)
+        if v is None:
+            continue
+        v = v.detach().to("cpu").contiguous()
+        h.update(f"{k}:{v.dtype}:{tuple(v.shape)};".encode())
+        h.update(v.view(-1).view(torch.uint8).numpy().tobytes())
+    return h.hexdigest()
+
+
+def device_memory(dev) -> dict | None:
+    """Peak / current device memory from the runtime, when it reports them
+    (``torch.<device>.max_memory_allocated`` and friends); None otherwise."""
+    mod = getattr(torch, dev.type, None)
+    if dev.type == "cpu" or mod is None:
+        return None
+    out = {}
+    for name in ("max_memory_allocated", "memory_allocated", "max_memory_reserved"):
+        fn = getattr(mod, name, None)
+        if fn is None:
+            continue
+        try:
+            out[name] = int(fn())
+        except Exception:  # noqa: BLE001 - optional runtime statistic
+            continue
+    return out or None
 
 
 def split_check(step: Step, bitwise: bool, warm: int = 2) -> dict:
@@ -723,6 +866,24 @@ def replay_shares(rec: list, dev, warm: int, reps: int) -> list:
     return rows
 
 
+def add_chunk_args(ap) -> None:
+    """The edge-chunk flags (``edge_chunk.py``)."""
+    ap.add_argument(
+        "--edge-chunk",
+        type=int,
+        default=0,
+        help="edges per chunk for conv_tp + the message sum (0: off; at least the "
+        "largest 128-node receiver tile's edges; a power of two avoids padding)",
+    )
+    ap.add_argument(
+        "--edge-chunk-mode",
+        choices=["recompute", "keep"],
+        default="recompute",
+        help="recompute each chunk's conv_tp forward in the backward (less memory) "
+        "or keep the chunk graphs from the forward (no recompute)",
+    )
+
+
 def structure_list(names: str, seed: int, batch: int) -> list:
     """``batch`` structures: the comma list ``names`` cycled, seeds
     ``seed, seed + 1, ...`` (``batch=1``: the one structure at ``seed``)."""
@@ -775,6 +936,15 @@ def main() -> None:
         "slice of the batch (auto: bitwise for trnsci on the cpu, off elsewhere; "
         "report: record the differences; always off for --batch 1)",
     )
+    add_chunk_args(ap)
+    ap.add_argument(
+        "--chunk-check",
+        choices=["off", "bitwise", "report"],
+        default="off",
+        help="with --edge-chunk: also run the step with the [E, F] messages "
+        "materialised (same process and shapes) and compare (bitwise: raise on "
+        "any difference); needs the unchunked step to fit",
+    )
     ap.add_argument("--shares", action="store_true")
     ap.add_argument(
         "--count-ops", action="store_true", help="count dispatched ops in one step"
@@ -814,10 +984,18 @@ def main() -> None:
         torch_path=torch_path,
         fuse=fuse,
         model_cpu=model_cpu if fuse else None,
+        edge_chunk=args.edge_chunk,
+        edge_chunk_mode=args.edge_chunk_mode,
         **bucket_kwargs(args),
     )
+    if args.edge_chunk and (st.g is None or st.g.chunks is None):
+        print(f"--edge-chunk {args.edge_chunk}: all edges fit one chunk, not chunking")
     with st:
         first, med, ts, out = timed(st.run, dev, args.warm, args.reps, args.budget)
+        # the hash of a warm step (on the CPU, e3nn's TorchScript modules give
+        # different last bits on their first, profiling, call)
+        sha = out_sha256(st.run())
+    mem = device_memory(dev)
     parts = st.split(out)
     names = [n for n in args.structure.split(",") if n]
     per = [
@@ -845,6 +1023,14 @@ def main() -> None:
         "per_structure_ms": 1e3 * med / args.batch,
         "atoms_per_s": info.n_real / med,
         "plan_ms": 1e3 * st.g.plan_s if st.g else None,
+        "edge_chunk": args.edge_chunk,
+        "edge_chunk_mode": args.edge_chunk_mode if args.edge_chunk else None,
+        "chunks": (
+            st.g.chunks.describe() if st.g is not None and st.g.chunks else None
+        ),
+        "chunk_plan_ms": 1e3 * st.g.chunk_s if st.g else None,
+        "out_sha256": sha,
+        "device_memory": mem,
         **cpu_ref.worst(per),
         "per_structure": per,
         "torch": torch.__version__,
@@ -859,6 +1045,13 @@ def main() -> None:
         mode = "bitwise" if on_cpu and args.mode == "trnsci" else "off"
     if args.batch > 1 and mode != "off" and args.pad != "none":
         res["split_check"] = split_check(st, bitwise=mode == "bitwise")
+    if args.chunk_check != "off":
+        if st.g is None or st.g.chunks is None:
+            raise SystemExit(
+                "--chunk-check needs --mode trnsci and --edge-chunk below E"
+            )
+        # compared here, raised after the JSON is written (the record survives)
+        res["chunk_check"] = chunk_check(st, bitwise=False)
     if args.count_ops:
         regions = args.mode == "trnsci" and hasattr(trntensor, "get_region_backend")
         measured = None
@@ -904,6 +1097,8 @@ def main() -> None:
         res["family_share"] = {k: v / res["step_ms"] for k, v in fam.items()}
         res["rest_share"] = 1 - sum(res["family_share"].values())
     show = {k: v for k, v in res.items() if k not in ("calls", "per_structure")}
+    if show.get("chunks"):
+        show["chunks"] = {k: v for k, v in show["chunks"].items() if k != "rows"}
     print(json.dumps(show, indent=1))
     for r in per:
         print(
@@ -918,6 +1113,9 @@ def main() -> None:
     if args.json:
         with open(args.json, "w") as fh:
             json.dump(res, fh, indent=1)
+    cc = res.get("chunk_check")
+    if args.chunk_check == "bitwise" and cc is not None and not cc["bitwise"]:
+        raise AssertionError(f"edge-chunked step differs from the unchunked step: {cc}")
 
 
 if __name__ == "__main__":

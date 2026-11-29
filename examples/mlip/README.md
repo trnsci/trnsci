@@ -32,6 +32,8 @@ The checkpoint is downloaded at run time (`mace_setup.py`) and is never committe
 | `mace_trnsci_step.py` | one MACE energy + forces step (`--batch B`: B structures in one step) with all three blocks swapped to the trnsci kernels inside MACE's own forward; each structure checked against the unmodified model on the CPU, timed, and (`--shares`) split into per-block shares |
 | `profile_device_step.py` | the aten remainder of the trnsci step by MACE module on the device: each module call replayed in isolation (forward, forward + the input gradients the step needed, aten op counts), plus a whole-step op count; `--fuse` for the prototypes below, `--batch` and the bucket flags (trnsci/trnsci#178) |
 | `batching.py` | B structures as one block-diagonal graph (MACE's own collation: concatenated atoms and edges, offset indices), padded to a shape bucket for (total atoms, total edges); the padding atoms are a separate discarded structure and the padding edges a `[E]` mask for `trnsparse.segment_plan(..., padding=mask)`; per-structure split and `isolate` (one structure alone at the batch's shapes) |
+| `edge_chunk.py` | conv_tp + the receiver message sum one block of whole 128-node receiver tiles at a time (`mace_trnsci_step.py --edge-chunk E`), so the `[E, 5120]` interaction-1 messages never exist; bitwise equal to the unchunked step (trnsci/trnsci#178) |
+| `WINDOW9.md` | device runbook for Trn2 window 9: bitwise chunk checks, 4096 / 8000 / 16k atoms, B = 32 at 216 and B = 8 at 1728 |
 | `cpu_ref.py` | the CPU reference (unmodified MACE, each structure alone and unpadded, timed as `cpu_ref_s`) and the comparison against it; a missing, empty or non-finite reference raises `MissingReferenceError` instead of reporting an error of 0 |
 | `accept.py` | model-level acceptance: energy invariance under translation and rotation, force (and stress) equivariance, finite-difference forces along random directions and, when the model gives a stress, finite-difference stress under random strains; baseline CPU MACE against a target on `--device`, with a paired outcome table. Every tolerance is a flag |
 | `fusions.py` | fusion prototypes: `edge` (the whole per-edge chain, i.e. spherical harmonics, radial basis, ZBL per edge and both layers' radial and density MLPs, in one `torch.compile(backend="neuron")` region, with the species constants built once per neighbour list) and `dense` (e3nn `Linear`s and the one-hot `skip_tp` as GEMMs against probed dense matrices) |
@@ -84,6 +86,26 @@ python mace_trnsci_step.py --mode trnsci --device neuron --fuse all --region-bac
 python mace_trnsci_step.py --mode trnsci --device neuron --fuse all --backend nki \
     --region-backend neuron --batch 8 --json fused_b8.json
 ```
+
+**Edge chunks.** A step that materialises the per-edge messages stops at
+about 300k edges per Trn2 logical core: the interaction-1 messages are
+`[E, 5120]` fp32, 20,480 bytes per edge. `--edge-chunk E` computes each
+interaction's `segment_sum(conv_tp(h[sender], y, w), receiver)` in chunks of
+whole 128-node receiver tiles with all of their edges, each padded to exactly
+`E` edges. Each tile is then summed inside one chunk, over the same slots in
+the same order as the step's own `segment_plan`, so the node sums, the forces
+and the energies are bitwise those of the unchunked step. Nothing is
+accumulated across chunks. The backward runs per chunk too: it recomputes the
+chunk's conv_tp forward unless `--edge-chunk-mode keep` is set. `E` must be at
+least the edge count of the largest receiver tile (about 7,200 for TiC bulk).
+`--chunk-check bitwise` runs the unchunked step in the same process and
+compares, and every run records `out_sha256` (energies and forces) for
+comparisons across runs. On the CPU the step's live tensors go from
+111 KB to 33 KB per edge at 1728 atoms (`--edge-chunk 16384`), and the
+largest single tensor from 20,480 to 5,120 bytes per edge.
+
+    python mace_trnsci_step.py --structure tic001_slab_216 --batch 2 --backend pytorch \
+        --edge-chunk 8192 --chunk-check bitwise
 
 **Batching.** `--batch B` takes the `--structure` list cycled with seeds
 `seed .. seed+B-1`. Atoms and edges are padded to buckets (multiples of
