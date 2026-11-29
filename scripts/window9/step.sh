@@ -115,6 +115,10 @@ if [[ -n $missing ]]; then
 fi
 
 WANTX=$LOCK_HOME/chip.want_x
+# neuronx-cc and the neuron tools on PATH for the step (the venvs here have no
+# activate step); commands are absolute paths, so this changes no interpreter.
+DLAMI=${W9_DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_0}
+STEP_PATH=$DLAMI/bin:/opt/aws/neuron/bin:$PATH
 MARK=$LANE/tmp/.guard-yield.$NAME.$$
 TRACE=$LANE/tmp/nki-trace.$NAME.$$
 ENVV=(
@@ -131,6 +135,7 @@ ENVV=(
 	"MKL_NUM_THREADS=2"
 	"OPENBLAS_NUM_THREADS=1"
 	"PYTHONNOUSERSITE=1"
+	"PATH=$STEP_PATH"
 	"PYTHONDONTWRITEBYTECODE=1"
 	"W9_LOCK_HOME=$LOCK_HOME"
 	"W9_STEP=$NAME"

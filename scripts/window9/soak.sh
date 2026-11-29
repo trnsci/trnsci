@@ -92,22 +92,22 @@ cmd_setup() {
 	w9_log "setup done; next: soak.sh run --core K"
 }
 
-verify_install() { # host only: versions and import paths
+verify_install() { # host only: versions and where each package resolves (no imports:
+	# importing could reach the Neuron runtime outside a lane's core pin)
 	"$PY" -P - "$VENV" << 'EOF'
-import importlib, json, sys
+import importlib.util, json, sys
 from importlib import metadata
 venv = sys.argv[1]
 pins = {"trnblas": "0.15.0", "trnfft": "0.30.0", "trnrand": "0.15.0",
         "trnsolver": "0.24.0", "trnsparse": "0.18.0", "trntensor": "0.27.0"}
 rec, bad = {}, []
 for lib, v in pins.items():
-    m = importlib.import_module(lib)
+    origin = importlib.util.find_spec(lib).origin
     got = metadata.version(lib)
-    rec[lib] = {"version": got, "file": m.__file__}
-    if got != v or not m.__file__.startswith(venv):
+    rec[lib] = {"version": got, "file": origin}
+    if got != v or not origin.startswith(venv):
         bad.append(lib)
-import pytest, torch
-rec["pytest"], rec["torch"] = pytest.__version__, torch.__version__
+rec["pytest"], rec["torch"] = metadata.version("pytest"), metadata.version("torch")
 print(json.dumps(rec, indent=1))
 if bad:
     sys.exit(f"not the pinned wheel from {venv}: {bad}")

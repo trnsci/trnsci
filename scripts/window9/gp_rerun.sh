@@ -117,21 +117,23 @@ cmd_setup() {
 	local site
 	site=$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
 	printf '%s\n' "$SRC/trnsolver" "$SRC/trnblas" "$SRC/trnsparse" > "$site/00_w9_src.pth"
-	# Host-only import check: no device work, no torch_neuronx import.
+	# Host-only check, without importing the packages (an import could reach the
+	# Neuron runtime outside a lane's core pin): where each one resolves, its
+	# git sha, and that the patch and dot_cols are there.
 	"$PY" -P - "$SRC" << 'EOF' | tee "$OUT/setup.json"
-import json, os, subprocess, sys
+import importlib.util, json, os, subprocess, sys
 src = sys.argv[1]
-import torch, trnblas, trnblas.fp64 as fp64, trnsolver, trnsparse
-from trnsolver import block
-rec = {"torch": torch.__version__, "python": sys.version.split()[0]}
-for m in (trnblas, trnsolver, trnsparse):
-    path = os.path.dirname(os.path.dirname(m.__file__))
-    assert path.startswith(src), f"{m.__name__} imports from {path}, not {src}"
-    sha = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(["git", "-C", path, "status", "--porcelain"], capture_output=True, text=True).stdout.split()
-    rec[m.__name__] = {"path": path, "sha": sha, "modified": [d for d in dirty if d.endswith(".py")]}
-assert hasattr(fp64, "dot_cols") and hasattr(fp64, "nrm2_cols"), "trnblas has no dot_cols (not feat-142-dot-cols?)"
-assert hasattr(block, "_ff_cols_loop"), "trnsolver patch not applied"
+rec = {"python": sys.version.split()[0], "torch": os.path.dirname(importlib.util.find_spec("torch").origin)}
+for name in ("trnblas", "trnsolver", "trnsparse"):
+    path = os.path.dirname(os.path.dirname(importlib.util.find_spec(name).origin))
+    assert path.startswith(src), f"{name} resolves to {path}, not {src}"
+    git = lambda *a: subprocess.run(["git", "-C", path, *a], capture_output=True, text=True).stdout
+    rec[name] = {"path": path, "sha": git("rev-parse", "HEAD").strip(),
+                 "modified": [d for d in git("status", "--porcelain").split() if d.endswith(".py")]}
+fp64 = open(os.path.join(rec["trnblas"]["path"], "trnblas", "fp64.py")).read()
+assert "def dot_cols(" in fp64 and "def nrm2_cols(" in fp64, "trnblas has no dot_cols (not feat-142-dot-cols?)"
+block = open(os.path.join(rec["trnsolver"]["path"], "trnsolver", "block.py")).read()
+assert "def _ff_cols_loop(" in block, "trnsolver patch not applied"
 print(json.dumps(rec, indent=1))
 EOF
 	w9_log "setup done; next: gp_rerun.sh run --core K"
