@@ -33,6 +33,28 @@ NEURON_RT_VISIBLE_CORES=2 OMP_NUM_THREADS=2 taskset -c 4,10 \
     --sizes s,m,l,xl --modes cpu,host-auto,neuron --json df_mp2_profile.jsonl
 ```
 
+## `scf_staged_precision.py`
+
+Staged-precision DF-RHF / DF-RKS SCF (trnsci#172, step E4 of the fp64-emulation plan #169): one SCF, run in three precision modes on the same integrals, scored by final energy error against a host fp64 reference, iterations, wall time and $ per converged SCF.
+
+| mode | J/K | density | DIIS commutator | reductions |
+|---|---|---|---|---|
+| `a` fp64-class everywhere | aux-chunked GEMMs through `trnblas.gemm_fp64` (8 slices) | SP2 `trnsolver.density_purification`, every product through `gemm_fp64` | `gemm_fp64` | host fp64 (or `--reduction ff`: `trnblas.fp64.dot`) |
+| `b` staged by iteration | fp32 `trntensor.df_coulomb` / `df_exchange` until the density change falls below `--switch-dd`, then as `a` | fp32 SP2 on the device with `transforms="host64"`, then as `a` | fp32, then `gemm_fp64` | host fp64 |
+| `c` residual-driven | fp32 while `--c-factor` × the commutator norm is above `--c-fp32-eps`, then `gemm_fp64` with the fewest slices whose error bound meets it (rising, ≥ `--c-final-slices` at convergence) | as for J/K | as for J/K | host fp64 |
+| `fp32` (optional) | fp32 every iteration: the floor that `b` and `c` lift | | | |
+
+PySCF (CPU) supplies the integrals, the DF tensor, the minao guess and, with `--xc`, the XC potential (host fp64, the same in every mode); `h2-lattice:<n>` is a closed-form synthetic system for running without PySCF. On the CPU, `--ozaki emulate` (the default there) runs each fp64-class product through `trnblas.ozaki.reference_gemm`, which matches the device kernel bit for bit, so CPU energies and iteration counts are the ones the device should give. CPU wall times do not predict device times.
+
+```bash
+python examples/quantum_chemistry/scf_staged_precision.py --system pyscf:benzene --modes a b c fp32
+python examples/quantum_chemistry/scf_staged_precision.py --system pyscf:water --xc b3lyp
+python examples/quantum_chemistry/scf_staged_precision.py --system pyscf:alkane20 --device neuron \
+    --modes a --cache-dir ~/scf9-cache --json scf9.jsonl          # Trn2; see WINDOW9_SCF.md
+```
+
+Needs trnsolver with `density_purification(..., transforms=)` (trnsolver#154); `tests/test_scf_staged_precision.py` skips without it. Device runbook: [`WINDOW9_SCF.md`](WINDOW9_SCF.md).
+
 ## `pyscf_bridge_sketch.md`
 
 Notes on how a PySCF-driven pipeline would feed real integrals into this demo. Documentation only — not code.
