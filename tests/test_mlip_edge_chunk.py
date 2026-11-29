@@ -142,13 +142,37 @@ def test_chunked_is_bitwise_unchunked(backend, layer, mode):
     wrt_b = [t for t in b if t.requires_grad]
     ga = torch.autograd.grad(out_a, wrt_a, go)
     gb = torch.autograd.grad(out_b, wrt_b, go)
+    # the unchunked composition is itself reproducible (else the test means nothing)
+    out_r = _unchunked(*a, spec, snd, rcv, N, splan, rplan)
+    assert torch.equal(out_a, out_r)
+    gr = torch.autograd.grad(out_r, wrt_a, go)
     real = ~pad
-    for t, u, v in zip(wrt_a, ga, gb, strict=True):
+    names = [n for n, t in zip("hyw", a, strict=True) if t.requires_grad]
+    for name, t, u, v, r in zip(names, wrt_a, ga, gb, gr, strict=True):
+        assert torch.equal(u, r), f"d{name}: the unchunked backward is not reproducible"
         if t.shape[0] == E:  # per-edge gradient: real edges bitwise, padding zero
-            assert torch.equal(u[real], v[real])
+            assert torch.equal(u[real], v[real]), _diff(name, u, v, real, chunks)
             assert not v[pad].any()
         else:
-            assert torch.equal(u, v)
+            assert torch.equal(u, v), _diff(name, u, v, None, chunks)
+
+
+def _diff(name, u, v, real, chunks) -> str:
+    """Where two gradients differ: rows, size, and each row's chunk position."""
+    bad = (u != v).any(1)
+    if real is not None:
+        bad &= real
+    rows = torch.nonzero(bad).flatten()
+    where = []
+    pos = torch.full((u.shape[0],), -1, dtype=torch.int64)
+    for i, c in enumerate(chunks.chunks):
+        if c.e_real:
+            pos[c.eids[: c.e_real]] = i * 10**6 + torch.arange(c.e_real)
+    for e in rows[:8].tolist():
+        p = int(pos[e])
+        where.append((e, p // 10**6, p % 10**6, (p % 10**6) % 128))
+    d = float((u - v).abs().max())
+    return f"d{name}: {rows.numel()} of {u.shape[0]} rows differ, max {d:.3e}; (edge, chunk, row, row%128): {where}"
 
 
 def test_chunk_layout():

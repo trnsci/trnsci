@@ -547,7 +547,7 @@ def _same(a, b) -> bool:
 def chunk_check(step: Step, bitwise: bool, warm: int = 2) -> dict:
     """The step with its edge chunks (``--edge-chunk``) against the same step,
     same process and shapes, with the ``[E, F]`` messages materialised. With
-    ``bitwise`` any difference in energy, forces (or stress) raises.
+    ``bitwise`` any difference in the energies or forces raises.
 
     Warmed up as ``split_check``. Where the unchunked step does not fit in
     device memory, run the chunked step alone and compare its
