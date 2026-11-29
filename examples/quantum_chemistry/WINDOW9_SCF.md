@@ -8,7 +8,7 @@
 
 Each run records the final energy error against a host fp64 reference, the iteration count, the wall time, and the $ per converged SCF at $53.64 / 24 h.
 
-The **deciding number** is the cost ratio of mode a to mode c (and to mode b) at equal final energy error. On the CPU every converged mode lands within 2.1e-11 Ha of the reference (a and b within 2.7e-12); the table is at the end of this file.
+The **deciding number** is the cost ratio of mode a to mode c (and to mode b) at equal final energy error. On the CPU every converged mode lands within 4.5e-11 Ha of the reference (a and b within 6.8e-12); the table is at the end of this file.
 
 **Mode a will be slow.**
 - In window 8, fp64-class purification (`ozaki`) ran 30–90× slower than host `eigh`, mostly from per-GEMM split, combine and transfer overhead (trnsolver#154).
@@ -64,7 +64,7 @@ The NEFF cache keeps them, so the timed modes later run warm. It records the sec
 | 6 | `timeout 1140 $RUN python $S --system pyscf:water --xc b3lyp --device neuron --modes a b c fp32 --json $J --step-budget-s 1080`, then the same with `pyscf:benzene` | 1–6 min each | DF-RKS (XC on the host in fp64, the same in every mode); the shapes are the RHF ones, already compiled |
 | 7 | `timeout 1140 $RUN python $S --system pyscf:alkane10 --device neuron --cache-dir $C --modes a b c fp32 --json $J --step-budget-s 1080` | 3–10 min | n_ao 250 |
 | 8 | `timeout 1140 $HOST python $S --system pyscf:alkane20 --cache-dir $C --ref-only`, then **compile:** `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --warmup-only --json $J --step-budget-s 1080` | 2–5 min, then up to 19 min | integrals and host fp64 reference (cached in `$C`), then the alkane20 NEFFs. If the warm-up hits its budget before `ozaki4`, c compiles its remaining levels inside step 10. |
-| 9 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes a --json $J --step-budget-s 1080 -v` | 2–10 min | **the largest planned size** (n_ao 490): mode a alone |
+| 9 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes a --json $J --step-budget-s 1080 -v` | 2–10 min | **the largest planned size** (n_ao 490): mode a alone (CPU: 9 iterations, 594 `gemm_fp64` calls, 180 of them J/K) |
 | 10 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes b c fp32 --json $J --step-budget-s 1080 -v` | 2–8 min | b and c at n_ao 490 |
 | 11 | stretch, gated on step 9 (below): `$HOST ... --system pyscf:alkane30 --cache-dir $C --ref-only`; `$RUN ... --warmup-only`; then `$RUN ... --modes a` and `... --modes b c`, each with `--cache-gb 20` | 19 min each | n_ao 730 |
 | 12 | stretch: the same for `pyscf:alkane40`, with `--cache-gb 40` | 19 min each | n_ao 970 |
@@ -130,7 +130,7 @@ On that basis:
 
 Every fp64-class product here goes through `trnblas.ozaki.reference_gemm` (`--ozaki emulate`), which is the device kernel's arithmetic bit for bit. The CPU fp32 stage stands in for device fp32, so modes b and c on the device can differ in their fp32 iterations.
 
-- The reference is a host fp64 `eigh` SCF on the same integrals. It agrees with PySCF's DF-SCF on the same `_cderi` to ≤ 4e-12 Ha (RHF) and 1.5e-10 Ha (B3LYP, PySCF's grid screening).
+- The reference is a host fp64 `eigh` SCF on the same integrals. It agrees with PySCF's DF-SCF on the same `_cderi` to ≤ 5.5e-12 Ha (RHF, water to alkane20) and 1.5e-10 Ha (B3LYP, PySCF's grid screening).
 - Convergence criteria: |ΔE| < 1e-10 Ha and max |X^T[F, PS]X| < 1e-6.
 - CPU wall times are emulation times, so they are not shown.
 - "calls / a" tracks per-call overhead (what dominated in window 8).
@@ -170,3 +170,7 @@ Every fp64-class product here goes through `trnblas.ozaki.reference_gemm` (`--oz
 | benzene (114 / 558) | b3lyp | b | fp32 | 12 | fp32 7, ozaki8 5 (8) | -2.8e-13 | 241 (241 / 0 / 0 / 0) | 0.64 | 0.64 |
 | benzene (114 / 558) | b3lyp | c | fp32 | 14 | fp32 6, ozaki5 3, ozaki6 3, ozaki7 2 (7) | +2.1e-11 | 372 (0 / 93 / 136 / 143) | 0.99 | 0.56 |
 | benzene (114 / 558) | b3lyp | fp32 | fp32 | 10, fp32 floor | fp32 10 | +1.5e-04 | 0 | 0 | 0 |
+| alkane20 (490 / 2366) | HF | a | - | 9 | ozaki8 9 | +6.8e-12 | 594 (594 / 0 / 0 / 0) | 1.00 | 1.00 |
+| alkane20 (490 / 2366) | HF | b | fp32 | 11 | fp32 6, ozaki8 5 (7) | +6.4e-12 | 307 (307 / 0 / 0 / 0) | 0.52 | 0.52 |
+| alkane20 (490 / 2366) | HF | c | fp32 | 13 | fp32 6, ozaki5 3, ozaki6 2, ozaki7 2 (7) | -4.5e-11 | 422 (0 / 121 / 119 / 182) | 0.71 | 0.40 |
+| alkane20 (490 / 2366) | HF | fp32 | fp32 | 12, fp32 floor | fp32 12 | -7.6e-03 | 0 | 0 | 0 |
