@@ -151,10 +151,31 @@ def test_chunked_is_bitwise_unchunked(backend, layer, mode):
     for name, t, u, v, r in zip(names, wrt_a, ga, gb, gr, strict=True):
         assert torch.equal(u, r), f"d{name}: the unchunked backward is not reproducible"
         if t.shape[0] == E:  # per-edge gradient: real edges bitwise, padding zero
-            assert torch.equal(u[real], v[real]), _diff(name, u, v, real, chunks)
+            if not torch.equal(u[real], v[real]):
+                ref = _torch_grads(a, spec, snd, rcv, N, splan, rplan, go)[name]
+                errs = [float((z[real] - ref[real]).abs().max()) for z in (u, v)]
+                msg = f"{_diff(name, u, v, real, chunks)}; vs pytorch: unchunked {errs[0]:.2e}, chunked {errs[1]:.2e}"
+                raise AssertionError(msg)
             assert not v[pad].any()
         else:
             assert torch.equal(u, v), _diff(name, u, v, None, chunks)
+
+
+def _torch_grads(a, spec, snd, rcv, N, splan, rplan, go) -> dict:
+    """The input gradients of the unchunked composition on the pytorch backends."""
+    old = (trnsparse.get_backend(), trntensor.get_backend())
+    trnsparse.set_backend("pytorch")
+    trntensor.set_backend("pytorch")
+    try:
+        c = [t.detach().clone().requires_grad_(t.requires_grad) for t in a]
+        out = _unchunked(*c, spec, snd, rcv, N, splan, rplan)
+        wrt = [t for t in c if t.requires_grad]
+        gs = torch.autograd.grad(out, wrt, go)
+    finally:
+        trnsparse.set_backend(old[0])
+        trntensor.set_backend(old[1])
+    names = [n for n, t in zip("hyw", c, strict=True) if t.requires_grad]
+    return dict(zip(names, gs, strict=True))
 
 
 def _diff(name, u, v, real, chunks) -> str:
