@@ -176,7 +176,7 @@ def test_chunked_is_bitwise_unchunked(backend, layer, mode):
             # The simulator's dy is the one free-axis reduction here (reduce_res,
             # summed by numpy): on AVX2 hosts its rounding is not a function of
             # the data alone (bitwise on AVX-512 hosts; the hardware runs a fixed
-            # instruction order, checked on the device by WINDOW9.md). Both sides
+            # instruction order, checked on the device in Trn2 window 9, #197). Both sides
             # are within fp32 tolerance of pytorch (above).
             continue
         if t.shape[0] == E:  # per-edge gradient: real edges bitwise, padding zero
