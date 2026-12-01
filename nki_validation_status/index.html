@@ -5680,18 +5680,18 @@ hardware" milestone.</p>
 </thead>
 <tbody>
 <tr>
-<td>trnfft 0.30.0</td>
-<td>2026-11-26, window 8</td>
-<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7236349813">comment</a>; PSUM fix <a href="https://github.com/trnsci/trnfft/pull/174#issuecomment-7208439920">trnfft#174</a>, double-word FFT <a href="https://github.com/trnsci/trnfft/pull/173#issuecomment-7205420347">trnfft#173</a></td>
-<td>250 passed, 0 failed (LNC 1 and 2)</td>
-<td>3, unchanged from window 7 (0 NEW)</td>
+<td>trnfft 0.31.0</td>
+<td>2026-11-30, window 9</td>
+<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911">comment</a>; mixed-radix double-word FFT <a href="https://github.com/trnsci/trnfft/pull/176#issuecomment-7264106020">trnfft#176</a></td>
+<td><code>-k mixed</code>: 41 passed, bitwise, at LNC 2 and 1; the power-of-two <code>test_lnc_digest</code> equals window 8's; 47.7 / 47.6 correct bits at N = 144 / 180</td>
+<td>0 NEW at LNC 1 and 2 (release conformance on 0.30.0, window 9); window 8: 3</td>
 </tr>
 <tr>
-<td>trnblas 0.15.0</td>
-<td>2026-11-26, window 8</td>
-<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7236349813">comment</a>; PSUM fix <a href="https://github.com/trnsci/trnblas/pull/140#issuecomment-7195104707">trnblas#140</a>, device combine <a href="https://github.com/trnsci/trnblas/pull/137#issuecomment-7203465830">trnblas#137</a></td>
-<td>287 passed, 0 failed</td>
-<td>2022, the window-6 IDs (0 NEW): complex <code>mv</code> unsupported and device float64 at fp32 (2012), test tolerance (8), harness (2); no fp32 / bf16 / fp16 failures</td>
+<td>trnblas 0.16.0</td>
+<td>2026-11-30, window 9</td>
+<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911">comment</a>; column-batched reductions <a href="https://github.com/trnsci/trnblas/pull/145#issuecomment-7256387768">trnblas#145</a>, GP block-CG <a href="https://github.com/trnsci/trnblas/pull/145#issuecomment-7283728169">end to end</a></td>
+<td><code>-k cols</code>: 3 passed; the e0 gate passes; <code>lnc_digests</code> 20 of 20 equal at LNC 1 and 2; GP ff block-CG at 1.027× pairwise (<code>COLS_FREE</code> 256)</td>
+<td>0 NEW at LNC 1 and 2 (release conformance on 0.15.0, window 9); window 8: 2022, the window-6 IDs</td>
 </tr>
 <tr>
 <td>trnrand 0.15.0</td>
@@ -5701,11 +5701,11 @@ hardware" milestone.</p>
 <td>5: the documented Poisson normal approximation at 20 ≤ λ &lt; 1e4 (<a href="https://github.com/trnsci/trnrand/issues/88">trnrand#88</a>)</td>
 </tr>
 <tr>
-<td>trnsolver 0.24.0</td>
-<td>2026-11-26, window 8</td>
-<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7236349813">comment</a>; PSUM fix <a href="https://github.com/trnsci/trnsolver/pull/155#issuecomment-7206248747">trnsolver#155</a></td>
-<td>137 passed, 0 failed (LNC=2)</td>
-<td>101, the window-6 categories (0 NEW at LNC 1 and 2): complex linalg unsupported, device float64 at fp32, device float64 residual tolerance (<a href="https://github.com/trnsci/trnsolver/issues/144">trnsolver#144</a>)</td>
+<td>trnsolver 0.25.0</td>
+<td>2026-11-30, window 9</td>
+<td><a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911">comment</a>; <code>reduction="auto"</code> defaults <a href="https://github.com/trnsci/trnsolver/pull/153#issuecomment-7256809376">trnsolver#153</a></td>
+<td><code>test_cg_reduction_ff_neuron.py</code>: 9 passed; gmres <code>"auto"</code> −34 / −15 / −5% per matvec against pairwise at n = 1e5 / 3e5 / 1e6, with the same matvecs</td>
+<td>0 NEW at LNC 1 and 2 (release conformance on 0.24.0, window 9); window 8: 101, the window-6 categories</td>
 </tr>
 <tr>
 <td>trnsparse 0.18.0</td>
@@ -5723,7 +5723,7 @@ hardware" milestone.</p>
 </tr>
 </tbody>
 </table>
-<p>The window-8 rows ran <code>-m neuron</code> and device conformance on each release's PSUM-fix branch (<a href="https://github.com/trnsci/trnsci/issues/185">#185</a>), and the trnrand row on <code>main</code> in window 7. Each feature PR ran its own device tests on Trn2 (SDK 2.33.1), linked in the record column; the merged combination was not re-run on the device as a whole.</p>
+<p>The window-9 rows ran each release's feature-PR device tests, linked in the record column, and the window-9 release conformance of the then-current wheels (trnfft 0.30.0, trnblas 0.15.0, trnsolver 0.24.0) at LNC 1 and 2. The window-8 rows ran <code>-m neuron</code> and device conformance on each release's PSUM-fix branch (<a href="https://github.com/trnsci/trnsci/issues/185">#185</a>), and the trnrand row on <code>main</code> in window 7. Each feature PR ran its own device tests on Trn2 (SDK 2.33.1), linked in the record column; the merged combination was not re-run on the device as a whole.</p>
 <p>Every device conformance failure in these runs is in a documented platform category, a test-harness limit or a documented approximation, and none is new against the window-4 baselines. The platform categories are on <a href="../precision_and_platform_limits/">precision and platform limits</a>. The window-3 <a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-6570060466">audit</a> and <a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-6574951854">scoreboard</a>, and the window-4 <a href="https://github.com/trnsci/trnsci/issues/35#issuecomment-6604543845">conformance triage</a>, set those baselines.</p>
 <h3 id="conformance">Conformance against independent references<a class="headerlink" href="#conformance" title="Permanent link">&para;</a></h3>
 <p>The suites used to test the NKI path against the library's own pytorch path. That passes any bug in code both paths share: argument parsing, a planner, a host wrapper. Since November 2026 every library also has <code>tests/test_conformance.py</code> (<a href="https://github.com/trnsci/trnsci/issues/105">trnsci#105</a>). Each public API is checked against a reference that shares no code with it (<code>torch.fft</code>, <code>torch.einsum</code>, <code>torch.linalg</code>, scipy or a dense formula, in float64 on the host), at awkward sizes (1, 2, primes, 127 and 129 around the tile, 513, 1000) and with non-default keywords, dtypes, strides, empty shapes, <code>out=</code>, aliasing and autograd. The same cases run in CPU CI and, by hand, on the device. The audits that led to them found about 60 silent wrong-result bugs in released versions; each README lists them under "Known issues in earlier releases" (<a href="../blog/trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">the post</a>).</p>
