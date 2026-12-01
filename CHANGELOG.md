@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-01
+
+`pip install "trnsci[all]==0.2.5"` requires the three releases from Trn2
+window 9 ([#35](https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911)):
+trnblas 0.16.0, trnfft 0.31.0 and trnsolver 0.25.0.
+
 ### Added
 
 - `examples/mlip/edge_chunk.py` and `mace_trnsci_step.py --edge-chunk E`:
@@ -20,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extras minimums: `trnblas>=0.16` (column-batched `fp64.dot_cols` /
+  `nrm2_cols`), `trnfft>=0.31` (`precision="dw"` for mixed-radix lengths)
+  and `trnsolver>=0.25` (`reduction="auto"` by default in `cg` and
+  `gmres`). trnrand, trnsparse and trntensor are unchanged. The trnsci
+  conda recipe's `run` minimums follow, and the three library recipes pin
+  the new releases (sdist sha256 from PyPI); the trnsolver recipe adds its
+  new `trnblas >=0.14` run dependency. The trnsci recipe itself moves to
+  0.2.5 after the sdist is published.
+- docs: validation-status and roadmap rows for the three releases.
 - `conda-recipes/trnsci` pins trnsci 0.2.4 (sdist sha256 from PyPI), as
   the 0.2.3 recipe followed its release.
 
