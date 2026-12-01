@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `examples/quantum_chemistry/scf_staged_precision.py`: staged-precision
+  DF-RHF / DF-RKS SCF ([#172](https://github.com/trnsci/trnsci/issues/172),
+  step E4 of [#169](https://github.com/trnsci/trnsci/issues/169)). One SCF
+  on PySCF integrals runs in three modes: (a) fp64-class everywhere through
+  `trnblas.gemm_fp64`, (b) fp32 until the density settles, then fp64-class,
+  (c) precision from the commutator residual, including fewer Ozaki slices.
+  Each run records the final energy error against a host fp64 reference, the
+  iterations, the wall time and the $ per converged SCF. It needs
+  trnsolver's `density_purification(..., transforms=)` (trnsolver#154), and
+  its CPU tests skip without it. `WINDOW9_SCF.md` is the Trn2 runbook.
+
 ### Changed
 
 - `conda-recipes/trnsci` pins trnsci 0.2.5 (sdist sha256 from PyPI), as
