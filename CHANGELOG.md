@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `examples/mlip/edge_chunk.py` and `mace_trnsci_step.py --edge-chunk E`:
+  conv_tp and the receiver message sum in chunks of whole receiver tiles, so
+  the `[E, 5120]` per-edge messages that capped one Trn2 logical core at about
+  300k edges are never materialised
+  ([#178](https://github.com/trnsci/trnsci/issues/178)). The results are
+  bitwise equal to the unchunked step. `--chunk-check` compares the two in
+  one process, and `out_sha256` compares them across runs.
+  The Trn2 window-9 device results are on [#197](https://github.com/trnsci/trnsci/pull/197).
+
 ### Changed
 
 - `conda-recipes/trnsci` pins trnsci 0.2.4 (sdist sha256 from PyPI), as

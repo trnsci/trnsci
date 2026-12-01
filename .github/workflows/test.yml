@@ -54,3 +54,40 @@ jobs:
           files: ./coverage.xml
           flags: integration
           fail_ci_if_error: false
+
+  # The edge-chunked MLIP step (examples/mlip/edge_chunk.py) against the
+  # unchunked composition on the trnsparse / trntensor NKI kernels, run
+  # through nki.simulate on CPU, at LNC=1 and LNC=2. *_REQUIRE_NKI turns a
+  # kernel-path failure into an error, MLIP_REQUIRE_SIMULATOR a skip.
+  nki-simulator:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        lnc: ["1", "2"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install trnsparse, trntensor and the NKI simulator
+        run: |
+          set -euo pipefail
+          for pkg in trnsparse trntensor; do
+            pip install "git+https://github.com/${SUBPROJECT_OWNER}/${pkg}.git#egg=${pkg}"
+          done
+          pip install pytest
+          pip install --extra-index-url https://pip.repos.neuron.amazonaws.com "nki>=0.3.0"
+      - name: Runner CPU (simulated arithmetic runs on numpy)
+        run: |
+          lscpu | grep -E "^Model name" || true
+          grep -o -m1 avx512f /proc/cpuinfo || echo "no avx512f"
+      - name: Edge chunks on the simulated kernels
+        env:
+          TRNSPARSE_USE_SIMULATOR: "1"
+          TRNTENSOR_USE_SIMULATOR: "1"
+          TRNSPARSE_REQUIRE_NKI: "1"
+          TRNTENSOR_REQUIRE_NKI: "1"
+          MLIP_REQUIRE_SIMULATOR: "1"
+          NEURON_PLATFORM_TARGET_OVERRIDE: trn2
+          NEURON_LOGICAL_NC_CONFIG: ${{ matrix.lnc }}
+        run: pytest tests/test_mlip_edge_chunk.py -v --tb=short -k "nki-simulator"
