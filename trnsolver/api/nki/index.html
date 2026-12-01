@@ -5751,8 +5751,12 @@ the Householder path and <code>eigh_generalized</code> through it, <code>eigh_ra
 <td>On the native <code>neuron</code> device (and for host tensors on a TorchNeuron host), <code>eigh</code> uses <code>torch.linalg.eigh</code> for matrices with fewer than <code>n</code> rows and the NKI path otherwise. The NKI path is single-tile (n ≤ 128) and falls back to <code>torch.linalg.eigh</code> above that. Default 512; <code>0</code> always uses NKI. Ignored when <code>TRNSOLVER_REQUIRE_NKI=1</code>. (#42)</td>
 </tr>
 <tr>
-<td><code>TRNSOLVER_CG_REDUCTION=pairwise\|host64\|device</code></td>
-<td>How <code>cg_block</code> and the projected preconditioner reduce over n when <code>reduction=</code> is not passed (#128). <code>pairwise</code> (default) and <code>host64</code> give the same bits at LNC=1 and LNC=2; <code>device</code> is the previous device-sum path, which is faster but LNC-dependent. See <a href="../iterative/"><code>cg_block</code></a>.</td>
+<td><code>TRNSOLVER_CG_REDUCTION=pairwise\|host64\|ff\|exact\|auto\|device</code></td>
+<td>How <code>cg</code>, <code>cg_block</code> and the projected preconditioner reduce over n when <code>reduction=</code> is not passed (#128). <code>auto</code> is the default for <code>cg</code> and <code>gmres</code>, <code>pairwise</code> for <code>cg_block</code> and the preconditioner; <code>pairwise</code>, <code>host64</code>, <code>ff</code>, <code>exact</code> and <code>auto</code> give the same bits at LNC=1 and LNC=2; <code>device</code> is the previous device-sum path, which is faster but LNC-dependent. <code>ff</code> / <code>exact</code> are trnblas.fp64's double-word and exact reductions; <code>auto</code> is <code>host64</code> below <code>TRNSOLVER_REDUCTION_FF_MIN_N</code> rows, else <code>ff</code> (trnsci/trnsci#169). See <a href="../iterative/"><code>cg_block</code></a>. <code>TRNSOLVER_GMRES_REDUCTION</code> does the same for <code>gmres</code>.</td>
+</tr>
+<tr>
+<td><code>TRNSOLVER_REDUCTION_FF_MIN_N=&lt;n&gt;</code></td>
+<td>The row count from which <code>reduction="auto"</code> takes <code>ff</code> instead of <code>host64</code>. Default 300000, the Trn2 per-iteration crossover in <code>cg</code> (trnsci/trnsci#169); <code>0</code> always takes <code>ff</code>. Read on each solve.</td>
 </tr>
 <tr>
 <td><code>TRNSOLVER_EIGH_METHOD=auto\|jacobi</code></td>

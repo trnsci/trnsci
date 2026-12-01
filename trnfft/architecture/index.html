@@ -5702,9 +5702,9 @@ covers the FP32 / FP64 modes; the BF16 modes (<code>"bf16"</code>, <code>"bf16_r
 </tr>
 <tr>
 <td><code>"dw"</code></td>
-<td>Power-of-2 N in [2, 4096]: double-word (float-float) FFT, every value hi + lo in FP32, butterflies from error-free FP32 transformations (#172); other N take the <code>"double"</code> route</td>
-<td>47.5–48.9 correct bits (CPU, against mpmath; host FP64 51.9–53.0, FP32 22.8–24.0)</td>
-<td>One NKI launch on the Vector engine (optionally Vector + GpSimd): 164 FP32 ops per point per twiddled radix-4 stage (115 with <code>add="sloppy"</code>), 900 per point at N = 4096; the CPU reference gives the same bits</td>
+<td>N = 2^a 3^b 5^c in [2, 4096] (powers of 2 and mixed radix, e.g. 144, 180): double-word (float-float) FFT, every value hi + lo in FP32, butterflies from error-free FP32 transformations (#172); other N take the <code>"double"</code> route</td>
+<td>47.5–48.9 correct bits (CPU, against mpmath; 47.7 at N = 144, 47.6 at 180; host FP64 51.9–53.0, FP32 22.8–24.0)</td>
+<td>One NKI launch on the Vector engine (optionally Vector + GpSimd): 164 FP32 ops per point per twiddled radix-4 stage (115 with <code>add="sloppy"</code>), 169 per twiddled radix-3 stage, 275 per twiddled radix-5 stage; 900 per point at N = 4096, 583 at 144, 694 at 180; the CPU reference gives the same bits</td>
 </tr>
 </tbody>
 </table>
@@ -5714,8 +5714,14 @@ power-of-2 case. Use <code>"double"</code> when you need more than FP32 accuracy
 against the host FP64 route is measured in the hardware window, so
 <code>"double"</code> stays the default accuracy-first mode until then.</p>
 <h3 id="double-word-fft-dw-trnfftdwpy">Double-word FFT (<code>"dw"</code>, <code>trnfft/dw.py</code>)<a class="headerlink" href="#double-word-fft-dw-trnfftdwpy" title="Permanent link">&para;</a></h3>
-<p>A Stockham autosort FFT, radix 4 with one leading radix-2 stage when
-log2 N is odd, on double-word complex data (four FP32 planes). The
+<p>A mixed-radix Stockham autosort FFT on double-word complex data (four FP32
+planes), for N = 2^a 3^b 5^c up to 4096: radix 4 with one leading radix-2
+stage when a is odd, then radix 3, then radix 5 (a power of two runs the
+radix-2/4 plan alone). The radix-3 and radix-5 butterflies are the symmetric
+forms that pair inputs r and R − r: sums and differences, products by the
+real constants cos(2πj/R) and sin(2πj/R) as double-words (each constant
+an FP32 immediate of a one-op <code>tensor_scalar</code> multiply, like the Veltkamp
+constant), and multiplications by −i, which are free. The
 building blocks are Knuth's TwoSum, Dekker's FastTwoSum and FMA-free TwoProd
 (Veltkamp split), and the double-word addition and multiplication of
 Joldes, Muller and Popescu (ACM TOMS 44(2), 2017); complex products are a sum

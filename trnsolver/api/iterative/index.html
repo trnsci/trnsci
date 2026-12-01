@@ -4003,6 +4003,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="cg_block(A, B, M=None, *, tol=1e-6, maxiter=None, check_every=10, X0=None, return_coeffs=False, reduction=None)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fp64-class-reductions-ff-exact-auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fp64-class reductions: "ff", "exact", "auto"
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5622,6 +5639,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="cg_block(A, B, M=None, *, tol=1e-6, maxiter=None, check_every=10, X0=None, return_coeffs=False, reduction=None)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fp64-class-reductions-ff-exact-auto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fp64-class reductions: "ff", "exact", "auto"
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5691,14 +5725,56 @@
 <li><strong><code>tol</code></strong> — relative residual tolerance</li>
 <li><strong><code>maxiter</code></strong> — iteration cap</li>
 <li><strong><code>M</code></strong> — optional preconditioner (tensor or callable applying <code>M⁻¹</code>)</li>
-<li><strong><code>reduction</code></strong> — how <code>rᴴz</code>, <code>pᴴAp</code> and <code>‖r‖</code> reduce over n (#128): <code>"pairwise"</code> (default), <code>"host64"</code> or <code>"device"</code>, as in <a href="#cg_blocka-b-mnone--tol1e-6-maxiternone-check_every10-x0none-return_coeffsfalse-reductionnone"><code>cg_block</code></a>. <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>. Host tensors are multiplied in float64 in every mode, as before. On the device the product is in the working dtype, then folded and finished in float64 on the host.</li>
+<li><strong><code>reduction</code></strong> — how <code>rᴴz</code>, <code>pᴴAp</code> and <code>‖r‖</code> reduce over n (#128): <code>"auto"</code> (default), <code>"pairwise"</code>, <code>"host64"</code>, <code>"ff"</code>, <code>"exact"</code> or <code>"device"</code>, as in <a href="#cg_blocka-b-mnone--tol1e-6-maxiternone-check_every10-x0none-return_coeffsfalse-reductionnone"><code>cg_block</code></a> (see <a href="#fp64-class-reductions-ff-exact-auto">fp64-class reductions</a> for <code>"ff"</code>, <code>"exact"</code> and <code>"auto"</code>). <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>. In the <code>pairwise</code> / <code>host64</code> / <code>device</code> modes, host tensors are multiplied in float64, as before; on the device the product is in the working dtype, then folded and finished in float64 on the host. <code>"ff"</code> / <code>"exact"</code> take the working dtype on both sides, so the host gives the device's bits.</li>
 </ul>
+<p><code>"auto"</code> takes <code>"host64"</code> below 3e5 rows and <code>"ff"</code> from there. It is the default because on Trn2 it was at or below <code>"pairwise"</code> per iteration at every measured n, with the same iteration count and about twice the correct bits (window 8, ms per iteration, 89 iterations in every mode; trnsci/trnsci#169):</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th><code>pairwise</code></th>
+<th><code>host64</code></th>
+<th><code>"ff"</code></th>
+<th><code>"auto"</code> takes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1e5</td>
+<td>10.33</td>
+<td>7.53</td>
+<td>7.96</td>
+<td><code>host64</code></td>
+</tr>
+<tr>
+<td>3e5</td>
+<td>17.39</td>
+<td>14.78</td>
+<td>14.78</td>
+<td><code>"ff"</code></td>
+</tr>
+<tr>
+<td>1e6</td>
+<td>37.67</td>
+<td>36.87</td>
+<td>35.60</td>
+<td><code>"ff"</code></td>
+</tr>
+<tr>
+<td>correct bits</td>
+<td>17–25</td>
+<td>18–29</td>
+<td>44–53</td>
+<td></td>
+</tr>
+</tbody>
+</table>
 <p>Returns <code>(x, iters, residual)</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="n">x</span><span class="p">,</span> <span class="n">iters</span><span class="p">,</span> <span class="n">residual</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">cg</span><span class="p">(</span><span class="n">A_spd</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="gmresa-b-x0none-tol1e-6-maxiter200-restart30-reductionnone"><code>gmres(A, b, x0=None, tol=1e-6, maxiter=200, restart=30, *, reduction=None)</code><a class="headerlink" href="#gmresa-b-x0none-tol1e-6-maxiter200-restart30-reductionnone" title="Permanent link">&para;</a></h2>
 <p>GMRES for general (non-symmetric) systems. Same calling convention as <code>cg</code>. <code>restart</code> controls the Krylov subspace size before restart.</p>
-<p><code>reduction</code> (#128) applies to the modified Gram-Schmidt inner products and the norms: <code>"pairwise"</code> (default), <code>"host64"</code> or <code>"device"</code>. With <code>"pairwise"</code> / <code>"host64"</code>, the update <code>x + V y</code> is formed as fixed-order axpys instead of a matmul. <code>None</code> reads <code>TRNSOLVER_GMRES_REDUCTION</code>.</p>
+<p><code>reduction</code> (#128) applies to the modified Gram-Schmidt inner products and the norms: <code>"auto"</code> (default), <code>"pairwise"</code>, <code>"host64"</code>, <code>"ff"</code>, <code>"exact"</code> or <code>"device"</code>. gmres shares <code>cg</code>'s reduction code and default; it has not been timed on the device. In every mode but <code>"device"</code>, the update <code>x + V y</code> is formed as fixed-order axpys instead of a matmul. <code>None</code> reads <code>TRNSOLVER_GMRES_REDUCTION</code>.</p>
 <p>Cost on Trn2 (LNC=2, one logical core, n = 1e5, the GP exemplar's <code>KernelOperator</code> applied to one vector, 289 ms per call, 60 iterations):</p>
 <table>
 <thead>
@@ -5736,7 +5812,7 @@
 <h2 id="block-cg-on-matrix-free-operators-97">Block CG on matrix-free operators (#97)<a class="headerlink" href="#block-cg-on-matrix-free-operators-97" title="Permanent link">&para;</a></h2>
 <h3 id="cg_blocka-b-mnone-tol1e-6-maxiternone-check_every10-x0none-return_coeffsfalse-reductionnone"><code>cg_block(A, B, M=None, *, tol=1e-6, maxiter=None, check_every=10, X0=None, return_coeffs=False, reduction=None)</code><a class="headerlink" href="#cg_blocka-b-mnone-tol1e-6-maxiternone-check_every10-x0none-return_coeffsfalse-reductionnone" title="Permanent link">&para;</a></h3>
 <p>Column-batched preconditioned CG for SPD <code>A</code> with an <code>(n, R)</code> right-hand side (or <code>(n,)</code>). <code>A</code> and <code>M</code> are callables on <code>(n, R)</code> blocks, or tensors. Each iteration makes <strong>one</strong> call <code>A(P)</code> on the whole block. Converged columns freeze, but the full block is still passed in, so every call has the same shape. Convergence is per column, <code>‖rⱼ‖ ≤ tol·‖bⱼ‖</code>. The stopping test reads back to the host only every <code>check_every</code> iterations.</p>
-<p><code>reduction</code> sets how the inner products and norms reduce over n (#128). <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>.</p>
+<p><code>reduction</code> sets how the inner products and norms reduce over n (#128). <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>. The default stays <code>"pairwise"</code> here, unlike <code>cg</code>: <code>"auto"</code> launches one trnblas reduction per column, and at R = 33 on Trn2 it was 28% slower per iteration at n = 1e5 (68.0 against 53.2 ms) and 16% slower at 1e6 (553 against 477 ms). The default will be re-timed once trnblas#142 batches the columns.</p>
 <table>
 <thead>
 <tr>
@@ -5756,8 +5832,26 @@
 <tr>
 <td><code>"host64"</code></td>
 <td>the whole (n, R) product is copied to the host and reduced in float64</td>
-<td>bitwise equal; most accurate</td>
+<td>bitwise equal</td>
 <td>one (n, R) D2H per reduction</td>
+</tr>
+<tr>
+<td><code>"ff"</code></td>
+<td>trnblas.fp64 double-word <code>dot</code> / <code>nrm2</code>, one per column (below)</td>
+<td>bitwise equal</td>
+<td>one small D2H per column and reduction</td>
+</tr>
+<tr>
+<td><code>"exact"</code></td>
+<td>trnblas.fp64 exactly rounded <code>dot</code> (below)</td>
+<td>bitwise equal</td>
+<td>as <code>"ff"</code>, 1.3–1.5× its cost through n = 1e6</td>
+</tr>
+<tr>
+<td><code>"auto"</code></td>
+<td><code>"host64"</code> below 3e5 rows, <code>"ff"</code> from there (below); <code>cg</code> / <code>gmres</code> default</td>
+<td>bitwise equal</td>
+<td></td>
 </tr>
 <tr>
 <td><code>"device"</code></td>
@@ -5767,7 +5861,52 @@
 </tr>
 </tbody>
 </table>
-<p>Device reductions over n add in an order that depends on how the compiler splits the work across logical cores. Elementwise ops do not. So <code>"pairwise"</code> and <code>"host64"</code> give the same bits at any LNC, provided the operator <code>A</code> (and <code>M</code>) does too.</p>
+<p>Device reductions over n add in an order that depends on how the compiler splits the work across logical cores. Elementwise ops do not. So every mode but <code>"device"</code> gives the same bits at any LNC, provided the operator <code>A</code> (and <code>M</code>) does too.</p>
+<h4 id="fp64-class-reductions-ff-exact-auto">fp64-class reductions: <code>"ff"</code>, <code>"exact"</code>, <code>"auto"</code><a class="headerlink" href="#fp64-class-reductions-ff-exact-auto" title="Permanent link">&para;</a></h4>
+<p>These modes (trnsci/trnsci#169) hand the working-dtype vectors to <a href="https://github.com/trnsci/trnblas"><code>trnblas.fp64</code></a> (trnblas ≥ 0.14, a dependency):</p>
+<ul>
+<li><strong><code>"ff"</code></strong>: <code>fp64.dot(accumulate="accurate")</code> and <code>fp64.nrm2</code>. Products are exact (Dekker TwoProd), the lanes accumulate in double-word fp32 (AccurateDWPlusDW), and the 1024 fp32 chunk partials are summed exactly on the host. The order depends on n only, so the result is the same at LNC=1 and LNC=2. The trnblas CPU reference issues the kernels' fp32 operations one for one, so a host tensor gives the device's bits. <code>nrm2</code> scales each chunk by a power of two, so the norm does not overflow where fp32 squares would.</li>
+<li><strong><code>"exact"</code></strong>: <code>fp64.dot(accumulate="exact")</code>, the integer-limb arm. The result is the exactly rounded Σ xᵢ yᵢ of the fp32 data, which is unique, so it is the same on every backend and LNC. Terms outside the device's 126-bit window, and products outside the fp32 range, take an exact host path. Norms are √(exact Σ xᵢ²).</li>
+<li><strong><code>"auto"</code></strong>: <code>"host64"</code> for n &lt; 3e5 rows, else <code>"ff"</code>. The policy depends on n only, not on the device. Set <code>TRNSOLVER_REDUCTION_FF_MIN_N</code> to move the threshold (<code>0</code> always takes <code>"ff"</code>). <code>cg_block</code> reports the mode it used in <code>info["reduction"]</code>.</li>
+</ul>
+<p>Float-float error grows like 2⁻⁴⁸ · cond, where cond = Σ|xᵢ yᵢ| / |x·y|. CG's <code>rᴴz</code>, <code>pᴴAp</code> and norms are well conditioned. For a near-orthogonal dot, such as a late Gram-Schmidt coefficient in <code>gmres</code>, only <code>"exact"</code> stays exact. float64 / complex128 data (host only) is already float64: there <code>"ff"</code> reduces in float64 as <code>"host64"</code> does, and <code>"exact"</code> uses <code>fp64.exact_dot</code>. A complex vector is reduced as its (re, im) pairs, in one reduction of length 2n.</p>
+<p>Measured on Trn2 (window 7, one logical core at LNC=2; trnsci/trnsci#169). Each cell is ms per call (median) and correct bits on the same fp32 CG vectors:</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th><code>pairwise</code></th>
+<th><code>host64</code></th>
+<th><code>"ff"</code> (<code>fp64.dot</code> accurate)</th>
+<th><code>"exact"</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1e5</td>
+<td>1.44 (29.4 b)</td>
+<td>0.33 (32.1 b)</td>
+<td>0.57 (52.5 b)</td>
+<td>0.76 (53 b)</td>
+</tr>
+<tr>
+<td>1e6</td>
+<td>1.95 (30.7 b)</td>
+<td>1.80 (35.0 b)</td>
+<td>1.37 (53 b)</td>
+<td>2.05 (53 b)</td>
+</tr>
+<tr>
+<td>1e7</td>
+<td>2.10 (27.8 b)</td>
+<td>38.9 (38.0 b)</td>
+<td>2.57 (53 b)</td>
+<td>7.90 (53 b)</td>
+</tr>
+</tbody>
+</table>
+<p><code>host64</code> on the device is limited by the fp32 product it copies back (about 32–38 bits); <code>"ff"</code> and <code>"exact"</code> form the products exactly. <code>"ff"</code> is cheaper than <code>host64</code> per call from about 5e5 rows (1.37 vs 1.80 ms at 1e6, 2.57 vs 38.9 ms at 1e7). Per <code>cg</code> iteration (window 8), the two reach parity at 3e5 (14.78 ms each), which sets <code>"auto"</code>'s threshold; <code>host64</code> is 0.2–0.4 ms faster below it. <code>"exact"</code> costs 1.3–1.5× <code>"ff"</code> through n = 1e6 and 3.1× at 1e7, so <code>"auto"</code> does not pick it. Use it where a reduction must be exact, at n ≤ 1e6.</p>
+<p><code>cg_block</code> runs one trnblas reduction per column. The projected preconditioner's Qᵀ V (k · R dots) keeps the <code>"pairwise"</code> blocked product under <code>"ff"</code>, <code>"exact"</code> and <code>"auto"</code>. A preconditioner needs a fixed order, not 53 bits: an error in M slows CG down but does not move the solution. The per-iteration and end-to-end cost in <code>cg</code> and <code>cg_block</code> is measured by <code>scripts/bench_cg_reduction_ff.py</code>, at n = 1e5, 1e6 and 1e7 for each mode.</p>
 <p>Returns <code>(X, info)</code>. <code>info</code> has these keys:</p>
 <ul>
 <li><code>iterations</code>: int, the operator calls in the loop.</li>
@@ -5855,7 +5994,7 @@
 <li>It applies <code>Q (Σ² + sI)⁻¹ QᵀV + (I − QQᵀ)V/s</code> with the projection done twice.</li>
 <li>One pass leaves an error of about u·√k·‖V‖ along Q, which the 1/s weight amplifies. That is the <code>"native"</code> failure. The second pass removes that error.</li>
 <li>On CPU fp32 it takes the same CG iteration counts as <code>"host64"</code> on the GP cases that stall <code>"native"</code>.</li>
-<li>Its two QᵀV products reduce over n, so they take <code>reduction=</code> as <code>cg_block</code> does (<code>PivotedLowRankPreconditioner(L, shift, apply="projected", reduction=None)</code>; <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>). With <code>"pairwise"</code>, QᵀV is formed as 128-row block products <code>Q_iᵀ V_i</code> in one bmm, then the blocks are folded as above and finished in float64 on the host (#128).</li>
+<li>Its two QᵀV products reduce over n, so they take <code>reduction=</code> as <code>cg_block</code> does (<code>PivotedLowRankPreconditioner(L, shift, apply="projected", reduction=None)</code>; <code>None</code> reads <code>TRNSOLVER_CG_REDUCTION</code>). With <code>"pairwise"</code>, QᵀV is formed as 128-row block products <code>Q_iᵀ V_i</code> in one bmm, then the blocks are folded as above and finished in float64 on the host (#128). <code>"ff"</code>, <code>"exact"</code> and <code>"auto"</code> take the <code>"pairwise"</code> QᵀV.</li>
 </ul>
 <h3 id="lanczos_tridiag_from_cgalpha-beta-col_iterationsnone-slq_logdeta-n-num_probes32-num_iters50-generatornone-mnone-dtypetorchfloat32-devicenone-tol1e-10-reductionnone"><code>lanczos_tridiag_from_cg(alpha, beta, col_iterations=None)</code>, <code>slq_logdet(A, n, num_probes=32, num_iters=50, generator=None, M=None, *, dtype=torch.float32, device=None, tol=1e-10, reduction=None)</code><a class="headerlink" href="#lanczos_tridiag_from_cgalpha-beta-col_iterationsnone-slq_logdeta-n-num_probes32-num_iters50-generatornone-mnone-dtypetorchfloat32-devicenone-tol1e-10-reductionnone" title="Permanent link">&para;</a></h3>
 <p><code>lanczos_tridiag_from_cg</code> builds the per-column Lanczos tridiagonals from CG coefficients. <code>slq_logdet</code> gives the stochastic Lanczos quadrature estimate of <code>log det(A)</code> and returns <code>(estimate, info)</code>. <code>info</code> has <code>std_error</code>, <code>quadratures</code> and <code>cg_info</code>.</p>
