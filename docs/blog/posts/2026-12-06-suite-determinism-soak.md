@@ -142,7 +142,7 @@ The proposed fix draws the initial factors on the host from a CPU `torch.Generat
 
 **One GP solve gave different bits, and the suite doesn't know why.** One of five pairwise GP solves at n = 1e5 on core 0 differed in its solution, posterior mean and residual ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7266515658)). It was the only one that ran during another workload's DMA-contention test on core 3, and its residual, 9.2789e-5, is the only one that misses window 8's 9.26e-5. The ff path, which also uses pairwise sums for its preconditioner's QᵀV, stayed bitwise stable through the contention, and the 15 later runs agree ([window-9 close](https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911)). As far as the suite knows, the pairwise tree has no order for DMA timing to change, and one sample can't say what did. It gets a targeted repeat rather than a shrug.
 
-**The race the stress hunted never showed.** trnblas#141's [hardware stress](https://github.com/trnsci/trnblas/issues/141#issuecomment-7265460438) found 0 non-bitwise repeats in 2,520 runs. Running each LNC=2 program's rows as its own LNC=1 call showed why: both programs' values for the overlap were bitwise equal in all 18 cases, so the order of the two writes doesn't matter. The single-owner fix still makes determinism a property of construction rather than of evidence, but the issue now suggests low priority, or closing with a note. Why the simulator's two writers disagree by 1 ulp, when the device's don't, isn't explained.
+**The race the stress hunted never showed.** trnblas#141's [hardware stress](https://github.com/trnsci/trnblas/issues/141#issuecomment-7265460438) found 0 non-bitwise repeats in 2,160 runs. Running each LNC=2 program's rows as its own LNC=1 call showed why: both programs' values for the overlap were bitwise equal in all 18 cases, so the order of the two writes doesn't matter. The single-owner fix still makes determinism a property of construction rather than of evidence, but the issue now suggests low priority, or closing with a note. Why the simulator's two writers disagree by 1 ulp, when the device's don't, isn't explained.
 
 **Not measured.** trnsolver's whole-chip `test_cg_block_lnc1_vs_lnc2_bitwise` didn't run, only its per-core probe. Whether the first device draw repeats from one process to the next wasn't checked. Nothing outside the digest and determinism selections was soaked.
 
@@ -169,7 +169,7 @@ Release conformance on the soaked wheels, `--backend nki --conformance-device ne
 | trnsparse 0.18.0 | 659 | 11 | 85 (complex mv 64, fp64 at fp32 12, harness dense inverse 8, screened fp16 mask 1) |
 | trntensor 0.27.0 | 1664 | 132 | 14 |
 
-trnblas#141 stress on trnblas 0.15.0, `gemm_lnc` and `gemm_lnc_tn` at nine odd-split shapes from 129×300×257 to 3267×8400×241 (M×K×N), 2,520 runs in the issue's total, 0 non-bitwise ([source](https://github.com/trnsci/trnblas/issues/141#issuecomment-7265460438)):
+trnblas#141 stress on trnblas 0.15.0, `gemm_lnc` and `gemm_lnc_tn` at nine odd-split shapes from 129×300×257 to 3267×8400×241 (M×K×N), 2,160 runs (18 cases × 50 + 50 + 20 repeats), 0 non-bitwise ([source](https://github.com/trnsci/trnblas/issues/141#issuecomment-7265460438)):
 
 | run | repeats per case | order | trace cache | non-bitwise repeats | elements differing from the LNC=2 reference |
 |---|---|---|---|---|---|
