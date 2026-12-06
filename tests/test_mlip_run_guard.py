@@ -4,7 +4,8 @@ In Trn2 window 9 three runs hung after a device out-of-memory error instead
 of raising or exiting (trnsci/trnsci#198, item 3). The guard turns an OOM
 exception, an ``OOM recovery failed`` line in the process's own log, and a
 stall into a JSON record and a non-zero exit. The hangs are simulated here
-with a sleeping child process; nothing needs a device or MACE.
+with a sleeping child process; nothing needs a device, MACE or torch (the
+last test runs the step script, with them).
 """
 
 from __future__ import annotations
@@ -17,8 +18,6 @@ import time
 from pathlib import Path
 
 import pytest
-
-torch = pytest.importorskip("torch")
 
 MLIP_DIR = Path(__file__).resolve().parent.parent / "examples" / "mlip"
 sys.path.insert(0, str(MLIP_DIR))
@@ -36,7 +35,10 @@ def _child(tmp_path, body: str, stall: float = 2.0, tee: bool = True):
         f"""
         import os, sys, time
         sys.path.insert(0, {str(MLIP_DIR)!r})
-        import torch  # as in a step: imported before the guard starts
+        try:
+            import torch  # noqa: F401  (as in a step: imported before the guard)
+        except ImportError:
+            pass
         import run_guard
         rec = {{"structure": "test", "atoms": 3}}
         g = run_guard.Guard(rec, {str(out)!r}, stall_s={stall}, oom_grace_s=1.0,
@@ -133,7 +135,6 @@ def test_other_exception_exits_1(tmp_path):
 
 
 def test_is_device_oom():
-    assert run_guard.is_device_oom(torch.OutOfMemoryError("x"))
     assert run_guard.is_device_oom(RuntimeError("NRT: RESOURCE_EXHAUSTED"))
     try:
         try:
@@ -151,9 +152,15 @@ def test_is_device_oom():
     ]
 
 
+def test_torch_oom_type():
+    torch = pytest.importorskip("torch")
+    assert run_guard.is_device_oom(torch.OutOfMemoryError("x"))
+
+
 def test_step_script_records_an_oom(tmp_path, monkeypatch):
     """``mace_trnsci_step.main`` under the guard: an OOM in the first step
     writes the record (config, layout, error) and exits 3."""
+    torch = pytest.importorskip("torch")
     pytest.importorskip("mace")
     pytest.importorskip("trnsparse")
     pytest.importorskip("trntensor")

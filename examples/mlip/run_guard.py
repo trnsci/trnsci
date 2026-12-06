@@ -64,8 +64,10 @@ LOG_RETRY = re.compile(
 
 def is_device_oom(exc: BaseException | None) -> bool:
     """A device out-of-memory error, anywhere in ``exc``'s cause chain."""
-    import torch
-
+    try:
+        import torch
+    except ImportError:  # the guard itself needs no torch
+        torch = None
     oom = getattr(torch, "OutOfMemoryError", None)
     seen = set()
     while exc is not None and id(exc) not in seen:
