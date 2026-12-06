@@ -5424,6 +5424,134 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trnblas/" class="md-meta__link">trnblas</a>, 
+              <a href="category/trnsolver/" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost"><a class="toclink" href="trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">trnblas and trnsolver: fp64-class reductions for Gaussian-process block CG at nearly the pairwise cost</a></h2>
+<p><a href="https://github.com/trnsci/trnblas/releases/tag/v0.16.0">trnblas 0.16.0</a> adds <code>fp64.dot_cols</code> and <code>fp64.nrm2_cols</code>. They compute double-float (ff) dot products and norms for all R columns of an (n, R) block in one kernel launch, and each column is bitwise equal to its own <code>dot</code>. With them, block CG on the Gaussian-process (GP) posterior solve at n = 1e5 and R = 33 gets fp64-class inner products for 1.027× the per-iteration time of the fp32 pairwise reduction, down from 1.145× with one launch per column. The arithmetic didn't change; the launch count did. The columns went on the free axis because the fixed summation order already fills the partitions. This post is for anyone running iterative solvers with many right-hand sides on Trainium.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trnsparse/" class="md-meta__link">trnsparse</a>, 
+              <a href="category/trntensor/" class="md-meta__link">trntensor</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              13 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction"><a class="toclink" href="trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction/">trnsparse and trntensor: 8000 MACE atoms on one Trn2 core, in edge chunks that are bitwise by construction</a></h2>
+<p>The MACE-MP-0b2 energy-plus-forces step now runs an 8000-atom structure on one Trn2 logical core: 970 ms, 18.1 GB of device memory, forces within 1.18e-5 of CPU MACE. The <a href="trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">batching post</a> had stopped at about 300k edges, roughly 5,500 atoms. The fix forms each interaction's messages a block of whole 128-node receiver tiles at a time, and is bitwise equal to the unchunked step by construction: trnsparse's segment plan already sums every tile on its own, in a fixed order. It costs 25–51% where the step already fit, and 16,000 atoms still runs out of memory. This post is for anyone fitting a graph network into one core's memory without giving up reproducible forces.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="category/trnblas/" class="md-meta__link">trnblas</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-the-34-that-wasnt-and-the-117-that-was"><a class="toclink" href="trnblas-the-34-that-wasnt-and-the-117-that-was/">trnblas: the 3–4× that wasn't, and the 1.17× that was</a></h2>
+<p>In Trn2 window 9, a standalone-NKI build study found that forcing NKI's address rotation on made trnblas's tiled GEMM kernels 3.03–4.28× faster, bitwise equal, with no kernel change. The measurement was right and the baseline was wrong. Those NEFFs were built with <code>CompileOptions</code>, where NKI's own allocator fixes the tile addresses and by default opts them out of rotation. trnblas launches through torch-neuronx, where neuronx-cc allocates and rotation is already on, so forcing it compiles the identical kernel. What did move was the allocator: NKI's linear-scan allocator makes the DF-MP2 pair-energy kernel 1.17× faster at LNC=2, bitwise, and slows most other kernels. This post is for NKI kernel authors who benchmark outside the launch path they ship.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="trnblas-the-34-that-wasnt-and-the-117-that-was/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5705,134 +5833,6 @@
     
       <nav class="md-post__action">
         <a href="trnblas-fp64-accurate-gemm-on-a-tensor-engine-with-no-fp64-and-the-end-to-end-number-that-lost-first/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-08 00:00:00+00:00">November 8, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/trntensor/" class="md-meta__link">trntensor</a>, 
-              <a href="category/trnsolver/" class="md-meta__link">trnsolver</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              11 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-and-trnsolver-3508-ao-df-mp2-on-one-trn2-core-and-what-accurate-means-at-the-fp32-floor"><a class="toclink" href="trntensor-and-trnsolver-3508-ao-df-mp2-on-one-trn2-core-and-what-accurate-means-at-the-fp32-floor/">trntensor and trnsolver: 3508-AO DF-MP2 on one Trn2 core, and what "accurate" means at the fp32 floor</a></h2>
-<p>The 3508-AO DF-RHF plus DF-MP2 run now goes end to end on one logical core of a Trn2 chip: SCF, AO→MO and MP2, with no host driver patches. It also failed its own accuracy gate. The device and host fp32 routes disagreed by 4.46e-7 Eh against a 1e-7 Eh target, and the fault turned out to be the gate. 1e-7 Eh is below what any fp32 route can resolve at this size, and comparing two fp32 routes with each other measures the wrong thing. This post is for chemists deciding what to trust from an fp32 accelerator, and for anyone who writes tolerance checks for one.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trntensor-and-trnsolver-3508-ao-df-mp2-on-one-trn2-core-and-what-accurate-means-at-the-fp32-floor/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-08 00:00:00+00:00">November 8, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/suite/" class="md-meta__link">suite</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              11 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsci-rows-of-32-mib-partitions-64127-and-the-4-gib-point-that-was-right-by-luck"><a class="toclink" href="trnsci-rows-of-32-mib-partitions-64127-and-the-4-gib-point-that-was-right-by-luck/">trnsci: rows of 32 MiB, partitions 64–127, and the 4 GiB point that was right by luck</a></h2>
-<p>On Trn2, a device matmul or copy whose operand has rows of 32 MiB or more can return wrong numbers with no error, and trnblas 0.12.1 and trntensor 0.25.1 now block every such product into pieces the hardware gets right. Getting there meant retracting a data point the suite had published: "a right operand of exactly 2³² bytes is correct" was true only because the wrong addresses happened to hold an identical copy of the right data. AWS maintainers traced the fault to how a DMA spreads rows over the 128 SBUF partitions, and that model, not the suite's first guess, is what the guards now encode. This post continues <a href="trnsci-the-suites-silent-wrong-answers-and-the-float64-rule-that-came-out-of-them/">the suite's silent wrong answers</a>, and it is for anyone moving tensors of more than 4 GiB through a NeuronCore.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnsci-rows-of-32-mib-partitions-64127-and-the-4-gib-point-that-was-right-by-luck/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-05 00:00:00+00:00">November 5, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="category/trnsolver/" class="md-meta__link">trnsolver</a>, 
-              <a href="category/trntensor/" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              13 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsolver-and-trntensor-df-rhf-and-df-mp2-from-500-to-3508-aos-on-one-trn2-chip-and-what-bounds-each-rung"><a class="toclink" href="trnsolver-and-trntensor-df-rhf-and-df-mp2-from-500-to-3508-aos-on-one-trn2-chip-and-what-bounds-each-rung/">trnsolver and trntensor: DF-RHF and DF-MP2 from 500 to 3508 AOs on one Trn2 chip, and what bounds each rung</a></h2>
-<p>Density-fitted RHF plus MP2 now runs end to end on one trn2.3xlarge from about 500 to 3508 basis functions, including three systems whose integrals exceed the chip's 96 GiB of HBM, two of them the host's 124 GB of RAM as well. The largest rung is the least flattering: at 3508 AOs an SCF iteration took about 8 minutes, bound by the NVMe, and its AO→MO transform and eigensolve ran on the host through driver patches. The finding is that each step up the ladder moved the bound to a different resource: Tensor Engine compute, the host link, the page cache, the disk, SBUF, and twice the compiler. It's for chemists sizing a Trainium run, and anyone streaming more data than fits on the device.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="trnsolver-and-trntensor-df-rhf-and-df-mp2-from-500-to-3508-aos-on-one-trn2-chip-and-what-bounds-each-rung/">
           Continue reading
         </a>
       </nav>

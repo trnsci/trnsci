@@ -5433,6 +5433,91 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">trnblas</a>, 
+              <a href="../trnsolver/" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost"><a class="toclink" href="../../trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">trnblas and trnsolver: fp64-class reductions for Gaussian-process block CG at nearly the pairwise cost</a></h2>
+<p><a href="https://github.com/trnsci/trnblas/releases/tag/v0.16.0">trnblas 0.16.0</a> adds <code>fp64.dot_cols</code> and <code>fp64.nrm2_cols</code>. They compute double-float (ff) dot products and norms for all R columns of an (n, R) block in one kernel launch, and each column is bitwise equal to its own <code>dot</code>. With them, block CG on the Gaussian-process (GP) posterior solve at n = 1e5 and R = 33 gets fp64-class inner products for 1.027× the per-iteration time of the fp32 pairwise reduction, down from 1.145× with one launch per column. The arithmetic didn't change; the launch count did. The columns went on the free axis because the fixed summation order already fills the partitions. This post is for anyone running iterative solvers with many right-hand sides on Trainium.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">trnblas</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnblas-the-34-that-wasnt-and-the-117-that-was"><a class="toclink" href="../../trnblas-the-34-that-wasnt-and-the-117-that-was/">trnblas: the 3–4× that wasn't, and the 1.17× that was</a></h2>
+<p>In Trn2 window 9, a standalone-NKI build study found that forcing NKI's address rotation on made trnblas's tiled GEMM kernels 3.03–4.28× faster, bitwise equal, with no kernel change. The measurement was right and the baseline was wrong. Those NEFFs were built with <code>CompileOptions</code>, where NKI's own allocator fixes the tile addresses and by default opts them out of rotation. trnblas launches through torch-neuronx, where neuronx-cc allocates and rotation is already on, so forcing it compiles the identical kernel. What did move was the allocator: NKI's linear-scan allocator makes the DF-MP2 pair-energy kernel 1.17× faster at LNC=2, bitwise, and slows most other kernels. This post is for NKI kernel authors who benchmark outside the launch path they ship.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnblas-the-34-that-wasnt-and-the-117-that-was/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
         
           <li class="md-meta__item">

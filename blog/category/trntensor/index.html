@@ -5433,6 +5433,49 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../trnsparse/" class="md-meta__link">trnsparse</a>, 
+              <a href="./" class="md-meta__link">trntensor</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              13 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction"><a class="toclink" href="../../trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction/">trnsparse and trntensor: 8000 MACE atoms on one Trn2 core, in edge chunks that are bitwise by construction</a></h2>
+<p>The MACE-MP-0b2 energy-plus-forces step now runs an 8000-atom structure on one Trn2 logical core: 970 ms, 18.1 GB of device memory, forces within 1.18e-5 of CPU MACE. The <a href="../../trntensor-a-batched-mace-step-on-trn2-and-the-hand-kernels-the-compiler-made-redundant/">batching post</a> had stopped at about 300k edges, roughly 5,500 atoms. The fix forms each interaction's messages a block of whole 128-node receiver tiles at a time, and is bitwise equal to the unchunked step by construction: trnsparse's segment plan already sums every tile on its own, in a fixed order. It costs 25–51% where the step already fit, and 16,000 atoms still runs out of memory. This post is for anyone fitting a graph network into one core's memory without giving up reproducible forces.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsparse-and-trntensor-8000-mace-atoms-on-one-trn2-core-in-edge-chunks-that-are-bitwise-by-construction/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5800,48 +5843,6 @@
     
       <nav class="md-post__action">
         <a href="../../trntensor-v0140-four-modes-four-mocks--completing-the-precision-contract/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-22 00:00:00+00:00">April 22, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="./" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              8 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-v0120-the-last-notimplementederror-completing-the-sharding-contract"><a class="toclink" href="../../trntensor-v0120-the-last-notimplementederror--completing-the-sharding-contract/">trntensor v0.12.0: the last NotImplementedError — completing the sharding contract</a></h2>
-<p>v0.12.0 closes the last <code>NotImplementedError</code> on the CPU-testable sharding surface. The <code>_execute_sharded</code> function could already name two operand types — output-parallel (sharding dimension maps to an output index) and reduce-parallel (sharding dimension maps to a contracted index) — but a single einsum containing both kinds raised <code>NotImplementedError("Mixed…")</code>. v0.12.0 replaces that raise with a nested dispatch loop. The architectural story is that Trainium's multi-chip topology named this loop structure before the code existed to implement it.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trntensor-v0120-the-last-notimplementederror--completing-the-sharding-contract/">
           Continue reading
         </a>
       </nav>
