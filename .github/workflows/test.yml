@@ -27,9 +27,9 @@ jobs:
           set -euo pipefail
           for pkg in trnfft trnblas trnrand trnsolver trnsparse trntensor; do
             echo "==> $pkg"
-            if ! pip install "git+https://github.com/${SUBPROJECT_OWNER}/${pkg}.git#egg=${pkg}[dev]" ; then
-              echo "    skipping $pkg — repo not reachable under ${SUBPROJECT_OWNER}/ yet"
-            fi
+            # PEP 508 direct reference: current pip rejects "#egg=pkg[dev]" (trnsci#208), and the old
+            # fallback swallowed the error so the job ran with no sub-projects installed.
+            pip install "${pkg}[dev] @ git+https://github.com/${SUBPROJECT_OWNER}/${pkg}.git"
           done
 
       - name: Install umbrella
@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           for pkg in trnsparse trntensor; do
-            pip install "git+https://github.com/${SUBPROJECT_OWNER}/${pkg}.git#egg=${pkg}"
+            pip install "${pkg} @ git+https://github.com/${SUBPROJECT_OWNER}/${pkg}.git"
           done
           pip install pytest
           pip install --extra-index-url https://pip.repos.neuron.amazonaws.com "nki>=0.3.0"
