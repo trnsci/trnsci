@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `examples/mlip`: chain chunks, `mace_trnsci_step.py --edge-chunk-chain on`
+  (the default with `--edge-chunk`): each interaction's radial weights are
+  formed per edge chunk inside the chunked conv_tp + message sum, so the
+  `[E, 512 + 1280]` radial weights, the next per-edge limit after the
+  messages, are never materialised
+  ([#198](https://github.com/trnsci/trnsci/issues/198)). Bitwise against the
+  unchunked step with the same radial functions. `edge_chunk.memory_estimate`
+  and `--plan-only` give the per-logical-core device memory estimate.
+- `examples/mlip/run_guard.py` and `mace_trnsci_step.py --guard`: a device
+  out-of-memory error, or a stall after one, is recorded in `--json` and
+  exits 3 or 4 instead of hanging (#198).
+
+### Fixed
+
+- `examples/mlip`: `--split-check` runs each isolated structure in the
+  batch's own edge chunks (it ran them unchunked, and out of memory at
+  216 × 32), and the `MLIP_REF_CACHE` key carries across machines: positions
+  on a 1e-4 Å grid with the exact positions verified on a hit, and the torch
+  release without its local label (#198). Entries written by earlier
+  versions never hit. `cpu_ref.py --require-cached` checks a cache.
+
 ### Changed
 
 - `conda-recipes/trnsci` pins trnsci 0.2.5 (sdist sha256 from PyPI), as
