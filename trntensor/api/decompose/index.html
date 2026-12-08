@@ -4965,10 +4965,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-factors-weights" class="md-nav__link">
+  <a href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-generatornone-factors-weights" class="md-nav__link">
     <span class="md-ellipsis">
       
-        cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None) -&gt; (factors, weights)
+        cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None, generator=None) -&gt; (factors, weights)
       
     </span>
   </a>
@@ -5604,10 +5604,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-factors-weights" class="md-nav__link">
+  <a href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-generatornone-factors-weights" class="md-nav__link">
     <span class="md-ellipsis">
       
-        cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None) -&gt; (factors, weights)
+        cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None, generator=None) -&gt; (factors, weights)
       
     </span>
   </a>
@@ -5734,7 +5734,7 @@ decompositions for compressing high-order tensors. Used in quantum chemistry
 for tensor hypercontraction (THC), low-rank factorization of DF-coefficient
 tensors, and DMRG-style high-dimensional compression.</p>
 <h2 id="cp-parafac">CP (PARAFAC)<a class="headerlink" href="#cp-parafac" title="Permanent link">&para;</a></h2>
-<h3 id="cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-factors-weights"><code>cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None) -&gt; (factors, weights)</code><a class="headerlink" href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-factors-weights" title="Permanent link">&para;</a></h3>
+<h3 id="cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-generatornone-factors-weights"><code>cp_decompose(tensor, rank, *, max_iter=100, tol=1e-6, nonneg=False, factors=None, generator=None) -&gt; (factors, weights)</code><a class="headerlink" href="#cp_decomposetensor-rank-max_iter100-tol1e-6-nonnegfalse-factorsnone-generatornone-factors-weights" title="Permanent link">&para;</a></h3>
 <p>Decompose a tensor as <code>T ≈ Σ_r w_r · a_r ⊗ b_r ⊗ c_r ⊗ ...</code> via
 alternating least squares (ALS).</p>
 <ul>
@@ -5780,8 +5780,19 @@ alternating least squares (ALS).</p>
 <td><code>None</code></td>
 <td>Warm-start factor matrices; list of <code>(I_k, R)</code> tensors, one per mode — skips random initialization</td>
 </tr>
+<tr>
+<td><code>generator</code></td>
+<td><code>None</code></td>
+<td>CPU <code>torch.Generator</code> for the random initial factors; default: the default CPU generator (<code>torch.manual_seed</code>)</td>
+</tr>
 </tbody>
 </table>
+<p>The random initial factors are drawn on the host from a CPU generator and
+then moved to the input's device; the device RNG is never used. A seeded
+call (<code>torch.manual_seed(s)</code> or <code>generator=torch.Generator().manual_seed(s)</code>)
+therefore starts from the same factors, bit for bit, on the host and on the
+<code>neuron</code> device, where the first device <code>torch.rand</code> / <code>torch.randn</code> in a
+process is not reproducible under <code>torch.manual_seed</code> (#146).</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Standard CP decomposition</span>
 <span class="n">factors</span><span class="p">,</span> <span class="n">weights</span> <span class="o">=</span> <span class="n">trntensor</span><span class="o">.</span><span class="n">cp_decompose</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">rank</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
 <span class="n">T_approx</span> <span class="o">=</span> <span class="n">trntensor</span><span class="o">.</span><span class="n">cp_reconstruct</span><span class="p">(</span><span class="n">factors</span><span class="p">,</span> <span class="n">weights</span><span class="p">)</span>
@@ -5793,6 +5804,9 @@ alternating least squares (ALS).</p>
 <span class="n">factors_new</span><span class="p">,</span> <span class="n">weights_new</span> <span class="o">=</span> <span class="n">trntensor</span><span class="o">.</span><span class="n">cp_decompose</span><span class="p">(</span>
     <span class="n">T</span><span class="p">,</span> <span class="n">rank</span><span class="o">=</span><span class="mi">9</span><span class="p">,</span> <span class="n">factors</span><span class="o">=</span><span class="n">prev_factors</span> <span class="o">+</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">I</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
 <span class="p">)</span>
+
+<span class="c1"># Reproducible without touching the global RNG</span>
+<span class="n">factors_g</span><span class="p">,</span> <span class="n">weights_g</span> <span class="o">=</span> <span class="n">trntensor</span><span class="o">.</span><span class="n">cp_decompose</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">rank</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">Generator</span><span class="p">()</span><span class="o">.</span><span class="n">manual_seed</span><span class="p">(</span><span class="mi">5</span><span class="p">))</span>
 
 <span class="c1"># nonneg and warm-start compose</span>
 <span class="n">factors_ws</span><span class="p">,</span> <span class="n">weights_ws</span> <span class="o">=</span> <span class="n">trntensor</span><span class="o">.</span><span class="n">cp_decompose</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">rank</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">nonneg</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">factors</span><span class="o">=</span><span class="n">seed_factors</span><span class="p">)</span>

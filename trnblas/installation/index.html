@@ -5891,6 +5891,10 @@ pytest<span class="w"> </span>tests/<span class="w"> </span>-v
 <td>Native path only. <code>1</code> (default): eager NKI kernel calls on plain <code>neuron</code> tensors go through a <code>torch_neuronx.wrap_nki</code> handle built once per kernel instead of the <code>trnblas::</code> custom op, which cuts host time per call from about 0.11 ms to 0.03 ms on trn2. Under <code>torch.compile</code>, and for tensors that require grad, int64 tensors and tensor subclasses, the custom op runs as before. <code>0</code> always uses the custom op.</td>
 </tr>
 <tr>
+<td><code>TRNBLAS_ALLOCATOR=auto\|linear\|neuronx-cc[,pattern=policy...]</code></td>
+<td>Native path only. The NKI allocator each kernel compiles with (#148). <code>auto</code> (default) uses the measured per-kernel table: NKI linear-scan allocation for <code>pair_energy_sym_kernel</code> (1.17x at LNC=2 and 1.21x at LNC=1 on Trn2, bitwise; most other kernels are slower with it), neuronx-cc allocation for every other kernel. <code>linear</code> and <code>neuronx-cc</code> set every kernel; <code>pattern=policy</code> entries (<code>fnmatch</code> on kernel names such as <code>pair_energy_sym_kernel</code>, <code>syrk_kernel</code>, <code>gemm_*</code>) set matching kernels. Also <code>trnblas.set_allocator(policy, kernels=None)</code>. A linear-scan launch sets <code>NKI_COMPILE_MODE=enable-alloc=linear</code> around itself; if the allocation fails, the kernel runs with neuronx-cc allocation, with one warning.</td>
+</tr>
+<tr>
 <td><code>NKI_ENABLE_TRACE_CACHE=0</code></td>
 <td>TorchNeuron (not trnblas) setting. Turns off the cross-process NKI kernel cache, which cannot version editable installs.</td>
 </tr>

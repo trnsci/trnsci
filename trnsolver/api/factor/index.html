@@ -5640,16 +5640,39 @@ matrices broadcast over A's batch (result <code>(*, n, n, n)</code>; 0.22.1 warn
 Robust default for general SPD, including ill-conditioned metrics.</p>
 <div class="highlight"><pre><span></span><code><span class="n">M</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">inv_sqrt_spd</span><span class="p">(</span><span class="n">metric</span><span class="p">)</span>
 </code></pre></div>
-<h2 id="inv_sqrt_spd_nsa-max_iters20-tol1e-7"><code>inv_sqrt_spd_ns(A, *, max_iters=20, tol=1e-7)</code><a class="headerlink" href="#inv_sqrt_spd_nsa-max_iters20-tol1e-7" title="Permanent link">&para;</a></h2>
+<h2 id="inv_sqrt_spd_nsa-itersnone-max_iters20-tol1e-7-polynomialnewton-condnone-scalingnone-precisionnone"><code>inv_sqrt_spd_ns(A, iters=None, *, max_iters=20, tol=1e-7, polynomial="newton", cond=None, scaling=None, precision=None)</code><a class="headerlink" href="#inv_sqrt_spd_nsa-itersnone-max_iters20-tol1e-7-polynomialnewton-condnone-scalingnone-precisionnone" title="Permanent link">&para;</a></h2>
 <p>Returns <code>(X, iters, residual)</code> where <code>X ≈ A⁻¹ᐟ²</code>, computed via the coupled
-Newton-Schulz iteration <code>T = ½(3I − ZY); Y ← YT; Z ← TZ</code> starting from a
-Frobenius-norm-scaled <code>Y₀</code>. All operations are GEMMs, which maps cleanly to
-the Trainium Tensor Engine via <code>trnblas.gemm</code> (when trnblas is installed; on the
-native <code>neuron</code> device its <code>auto</code> backend routes dense GEMMs to aten, trnblas 0.9.0).</p>
+Newton-Schulz iteration <code>T = c₁I + c₃ZY; Y ← YT; Z ← TZ</code> from <code>Y₀ = A / s</code>,
+<code>Z₀ = I</code>, with <code>s ≥ λ_max(A)</code> a cheap norm bound. Newton-Schulz is
+<code>(c₁, c₃) = (3/2, −1/2)</code>. All O(n³) work is matrix products, which maps to the
+Trainium Tensor Engine. <code>residual</code> is <code>‖YZ − I‖_F / √n</code>.</p>
+<ul>
+<li><code>iters=None</code> (adaptive, the original behaviour): up to <code>max_iters</code>
+  iterations, stopping at <code>residual &lt; tol</code>, Frobenius scaling, products through
+  <code>trnblas.gemm</code> when trnblas is installed.</li>
+<li><code>iters=k</code> (fixed, #149): exactly <code>k</code> iterations, no host synchronisation in
+  the loop (one static schedule), <code>scaling="bound"</code> (the smaller of <code>‖A‖_F</code> and
+  <code>‖A‖_∞</code>). <code>trnsolver.matfun.ns_iteration_count(cond, tol, polynomial)</code> gives
+  <code>k</code> ahead of time from a condition bound alone.</li>
+<li><code>polynomial="minimax"</code>: the greedy minimax odd-cubic step polynomials of
+  "Polar Express" (Amsel et al., arXiv 2505.16932) for eigenvalues of <code>A / s</code> in
+  <code>[1 / cond, 1]</code>. The coefficients tend to Newton-Schulz as the iteration
+  converges. To 1e-14: 7 / 9 / 12 / 14 iterations at <code>cond</code> = 1e2 / 1e4 / 1e6 /
+  1e8, against 11 / 17 / 22 / 28 for Newton-Schulz. <code>cond</code> bounds <code>s / λ_min</code>;
+  an underestimate is safe and only slows the smallest eigenvalues.</li>
+<li><code>precision=</code>: how each product is computed (see <code>density_purification</code> in
+  <a href="../eigen/">Eigensolvers</a>), e.g. <code>"ozaki1"</code> for <code>trnblas.gemm_fp64</code> or a list
+  of per-iteration specs for staged precision.</li>
+</ul>
 <p>Choose this over <code>inv_sqrt_spd</code> when the NKI backend is active <strong>and</strong> <code>A</code> is
 well-conditioned (condition number ≲ 10⁶). For ill-conditioned SPD, stick
 with the eigendecomposition path.</p>
 <div class="highlight"><pre><span></span><code><span class="n">M</span><span class="p">,</span> <span class="n">iters</span><span class="p">,</span> <span class="n">res</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">inv_sqrt_spd_ns</span><span class="p">(</span><span class="n">metric</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">trnsolver.matfun</span><span class="w"> </span><span class="kn">import</span> <span class="n">ns_iteration_count</span>
+
+<span class="n">k</span> <span class="o">=</span> <span class="n">ns_iteration_count</span><span class="p">(</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">1e-13</span><span class="p">,</span> <span class="s2">"minimax"</span><span class="p">)</span>
+<span class="n">X</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">res</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">inv_sqrt_spd_ns</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">polynomial</span><span class="o">=</span><span class="s2">"minimax"</span><span class="p">,</span> <span class="n">cond</span><span class="o">=</span><span class="mf">1e6</span><span class="p">)</span>
 </code></pre></div>
 
 

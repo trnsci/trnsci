@@ -2518,6 +2518,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#nki-allocator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NKI allocator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gemm-kernel" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5596,6 +5607,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#nki-allocator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NKI allocator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gemm-kernel" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5827,8 +5849,41 @@ See <a href="../../installation/#two-neuron-pytorch-lineages">Installation</a>.<
 <td><code>TRNBLAS_NATIVE_GEMM=auto\|nki\|aten\|host\|lnc</code></td>
 <td>Native path. Overrides the measured GEMM-family route; see <a href="../../installation/#runtime-environment-variables">Installation</a>.</td>
 </tr>
+<tr>
+<td><code>TRNBLAS_ALLOCATOR=auto\|linear\|neuronx-cc[,pattern=policy...]</code></td>
+<td>Native path. The NKI allocator per kernel; see <a href="#nki-allocator">NKI allocator</a>.</td>
+</tr>
 </tbody>
 </table>
+<h2 id="nki-allocator">NKI allocator<a class="headerlink" href="#nki-allocator" title="Permanent link">&para;</a></h2>
+<p>On the native path NKI compiles each kernel with neuronx-cc allocation and
+scheduling unless <code>NKI_COMPILE_MODE</code> selects a compile mode.
+<code>NKI_COMPILE_MODE=enable-alloc=linear</code> selects NKI's linear-scan allocator
+(ring mode). On Trn2 (window 9, #147) it made the DF-MP2 <code>pair_energy_sym</code>
+kernel 1.17x faster at LNC=2 and 1.21x at LNC=1, with bitwise equal
+outputs: the energy step at (nocc, nvir, naux) = (64, 512, 2048) went from
+127.1 to 108.3 ms. Most other kernels were slower, so trnblas picks the
+allocator per kernel (#148):</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">trnblas</span>
+
+<span class="n">trnblas</span><span class="o">.</span><span class="n">get_allocator</span><span class="p">(</span><span class="s2">"pair_energy_sym_kernel"</span><span class="p">)</span>  <span class="c1"># "linear" (the auto table)</span>
+<span class="n">trnblas</span><span class="o">.</span><span class="n">set_allocator</span><span class="p">(</span><span class="s2">"neuronx-cc"</span><span class="p">)</span>  <span class="c1"># every kernel as in 0.16</span>
+<span class="n">trnblas</span><span class="o">.</span><span class="n">set_allocator</span><span class="p">(</span><span class="s2">"linear"</span><span class="p">,</span> <span class="n">kernels</span><span class="o">=</span><span class="s2">"syrk_kernel"</span><span class="p">)</span>
+<span class="n">trnblas</span><span class="o">.</span><span class="n">reset_allocator</span><span class="p">()</span>  <span class="c1"># back to TRNBLAS_ALLOCATOR / auto</span>
+</code></pre></div>
+<p>A linear-scan kernel is launched as a distinct kernel object, so
+torch-neuronx caches its NEFF apart from the neuronx-cc one:</p>
+<ul>
+<li>with nki &gt;= 0.8, <code>kernel.with_allocation(Allocation.LINEAR)</code>, which
+  selects the mode itself;</li>
+<li>with nki 0.7 (SDK 2.33.1, as measured), <code>kernel.disable_nki_alloc_fallback()</code>,
+  run with <code>NKI_COMPILE_MODE=enable-alloc=linear</code> set around the launch.
+  That matters for the first call per shape, when NKI compiles.</li>
+</ul>
+<p>If linear-scan allocation fails, the kernel runs with neuronx-cc allocation
+for those shapes, with one <code>AllocatorFallbackWarning</code>. This covers the eager
+handles, the <code>trnblas::</code> custom ops and the <code>trnblas.fp64</code> kernels. The
+XLA path, the simulator and <code>torch.compile</code> graphs are unaffected.</p>
 <h2 id="gemm-kernel">GEMM kernel<a class="headerlink" href="#gemm-kernel" title="Permanent link">&para;</a></h2>
 <p><code>trnblas.nki.nki_gemm</code> — NKI-dispatched GEMM with stationary tile reuse:</p>
 <ul>

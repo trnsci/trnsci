@@ -3961,6 +3961,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#density_purificationf-snone-n_occ-xnone-methodcanonical-itersnone-precisionnone-boundsnone-ns_itersnone-ns_cond1e6-ns_polynomialminimax-transformsauto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        density_purification(F, S=None, *, n_occ, X=None, method="canonical", iters=None, precision=None, bounds=None, ns_iters=None, ns_cond=1e6, ns_polynomial="minimax", transforms="auto")
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="density_purification(F, S=None, *, n_occ, X=None, method=&#34;canonical&#34;, iters=None, precision=None, bounds=None, ns_iters=None, ns_cond=1e6, ns_polynomial=&#34;minimax&#34;, transforms=&#34;auto&#34;)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#precision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        precision=
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#backend-notes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5631,6 +5659,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#density_purificationf-snone-n_occ-xnone-methodcanonical-itersnone-precisionnone-boundsnone-ns_itersnone-ns_cond1e6-ns_polynomialminimax-transformsauto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        density_purification(F, S=None, *, n_occ, X=None, method="canonical", iters=None, precision=None, bounds=None, ns_iters=None, ns_cond=1e6, ns_polynomial="minimax", transforms="auto")
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="density_purification(F, S=None, *, n_occ, X=None, method=&#34;canonical&#34;, iters=None, precision=None, bounds=None, ns_iters=None, ns_cond=1e6, ns_polynomial=&#34;minimax&#34;, transforms=&#34;auto&#34;)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#precision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        precision=
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#backend-notes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5787,6 +5843,262 @@
 </table>
 <p>In float64 nothing has to be dropped at this size. In FP32 the dropped directions decide convergence.</p>
 <p>C20H42/aug-cc-pVDZ (n = 838, smallest eigenvalue 4.1e-7) is milder. At lindep 1e-7 two functions are dropped, and every variant converges in FP32 (26–35 iterations). In float64 the two dropped functions raise the energy by 2.8e-5 Eh against the full basis (canonical −781.9162346 against −781.9162624 Eh for S⁻¹ᐟ², the Cholesky of S, and <code>cholesky</code>). The threshold trades that basis-set truncation against FP32 conditioning. Lower it, or use float64, when the truncation matters more.</p>
+<h2 id="density_purificationf-snone-n_occ-xnone-methodcanonical-itersnone-precisionnone-boundsnone-ns_itersnone-ns_cond1e6-ns_polynomialminimax-transformsauto"><code>density_purification(F, S=None, *, n_occ, X=None, method="canonical", iters=None, precision=None, bounds=None, ns_iters=None, ns_cond=1e6, ns_polynomial="minimax", transforms="auto")</code><a class="headerlink" href="#density_purificationf-snone-n_occ-xnone-methodcanonical-itersnone-precisionnone-boundsnone-ns_itersnone-ns_cond1e6-ns_polynomialminimax-transformsauto" title="Permanent link">&para;</a></h2>
+<p>The SCF density matrix without eigenvectors (#149): matrix products only, a
+fixed iteration count, fixed shapes, and no host synchronisation inside the
+loop (each step's branch is a <code>torch.where</code> on a 0-d tensor). A fixed count
+compiles into one static schedule; the on-device tridiagonalisation (#42) does
+not fit that shape, so <code>eigh</code> falls back to the host.</p>
+<ul>
+<li>The orthonormal-basis Fock matrix is <code>F' = XᵀFX</code>. With <code>S</code> and no <code>X</code>,
+  <code>X = S⁻¹ᐟ²</code> by <code>inv_sqrt_spd_ns</code> with a fixed minimax schedule
+  (<code>ns_iteration_count(ns_cond, 50 eps)</code> iterations). Any <code>X</code> with
+  <code>XᵀSX = I</code> works, including the rectangular <code>orthogonalizer(S).X</code>.</li>
+<li><code>method="canonical"</code>: Palser–Manolopoulos canonical purification (Phys. Rev.
+  B 58, 12704, 1998), two products per iteration, trace-conserving.
+  <code>method="sp2"</code>: Niklasson's trace-correcting SP2 (Phys. Rev. B 66, 155115,
+  2002), one product per iteration.</li>
+<li>Spectral bounds of <code>F'</code> are Gershgorin discs unless <code>bounds=</code> is given.</li>
+<li><code>transforms=</code> sets where <code>X</code>, <code>F' = XᵀFX</code> and <code>P = X P' Xᵀ</code> are computed.</li>
+<li><code>"device"</code>: the transforms in F's dtype on F's device, like <code>"native"</code>.
+    Only the orthonormality of <code>X</code> goes to the host. When <code>X</code> is computed
+    here, the fixed Newton–Schulz runs on F's device, and <code>XᵀSX − I</code> is then
+    corrected in host float64 against S as given: <code>X ← X (I − R/2)</code> with
+    <code>R = XᵀSX − I</code>, which leaves <code>−¾R² + ¼R³</code>. That is about five host n³
+    products, once per geometry; pass S in float64 to keep its precision.
+    <code>result.X</code> is that <code>X</code> in F's dtype on F's device, and with <code>X=result.X</code>
+    nothing runs on the host. If the device iteration is too far off to
+    correct (<code>‖XᵀSX − I‖_F/√n ≥ 0.1</code>), <code>X</code> comes from host float64
+    Newton–Schulz, with a warning, and <code>result.x_refinements</code> is −1.</li>
+<li><code>"native"</code>: everything in F's dtype on F's device, including the
+    Newton–Schulz <code>X</code>.</li>
+<li><code>"host64"</code> (opt-in): <code>X</code>, the transforms and the energy in float64 on the
+    host, from S / X / F as given. Only the loop and its idempotency check
+    run in F's dtype on F's device, and <code>result.X</code> is the float64 host <code>X</code>.
+    It costs four host float64 n³ products per call.</li>
+<li><code>"auto"</code> (default): <code>"device"</code> for float32 F on a device with S or X
+    given, else <code>"native"</code>, so CPU and float64 runs are unchanged.</li>
+</ul>
+<p>The energy <code>tr(P'F')</code> is accumulated in float64 in every mode (row sums in
+  F's dtype, n values to the host), so it is not rounded to fp32's spacing at
+  |E| (6e-5 at |E| = 600).</p>
+<p>Why <code>"device"</code> is the default. On Trn2 in window 9 (sp2, one logical core,
+  host <code>eigh</code> on 2 vCPUs, synthetic spectra with κ(S) = 1e4), the fp32 loop
+  alone was 29–54× faster than host fp64 <code>eigh</code> at n = 2048 / 3508. With
+  <code>"host64"</code>, the previous default, it was only 2.8× end to end, because its
+  host products took 3.9 of the 4.2 s per call at 3508. Its first call, which
+  also runs host Newton–Schulz, took 7.3 / 34 s against <code>eigh</code>'s 2.6 / 12 s.</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th>loop alone (s)</th>
+<th><code>"host64"</code> end to end (s)</th>
+<th><code>"host64"</code> first call (s)</th>
+<th>host fp64 <code>eigh</code> (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1024</td>
+<td>0.061</td>
+<td>0.165</td>
+<td>0.96</td>
+<td>0.355</td>
+</tr>
+<tr>
+<td>2048</td>
+<td>0.090</td>
+<td>0.942</td>
+<td>7.30</td>
+<td>2.634</td>
+</tr>
+<tr>
+<td>3508</td>
+<td>0.221</td>
+<td>4.226</td>
+<td>34.45</td>
+<td>12.006</td>
+</tr>
+</tbody>
+</table>
+<p><code>"native"</code> lost about 3 digits of energy there (2.9e-3 to 3.2e-3 Ha). On
+  the CPU nearly all of that comes from its fp32 Newton–Schulz <code>X</code>: the same
+  <code>X</code> with float64 transforms is as far off. <code>"device"</code> corrects exactly that
+  part. Per call it adds four fp32 products to the loop, so it should cost
+  about the loop's time. CPU fp32 estimates, sp2, E err in Ha against host
+  fp64 <code>eigh</code>, fp32 F and float64 S, <code>scripts/bench_purification.py --dtype float32</code>:</p>
+<table>
+<thead>
+<tr>
+<th>n</th>
+<th>case</th>
+<th><code>"native"</code></th>
+<th><code>"device"</code></th>
+<th><code>"host64"</code></th>
+<th><code>fp32orth</code> arm (fp64 F, loop only)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1024</td>
+<td>gapped</td>
+<td>6.8e-3</td>
+<td>5.9e-5</td>
+<td>3.0e-5</td>
+<td>1.2e-5</td>
+</tr>
+<tr>
+<td>1024</td>
+<td>small</td>
+<td>6.8e-3</td>
+<td>9.4e-5</td>
+<td>1.5e-5</td>
+<td>1.0e-5</td>
+</tr>
+<tr>
+<td>2048</td>
+<td>gapped</td>
+<td>2.9e-2</td>
+<td>3.2e-4</td>
+<td>1.2e-4</td>
+<td>3.2e-5</td>
+</tr>
+<tr>
+<td>2048</td>
+<td>small</td>
+<td>2.8e-2</td>
+<td>5.5e-4</td>
+<td>1.2e-5</td>
+<td>3.9e-5</td>
+</tr>
+<tr>
+<td>3508</td>
+<td>gapped</td>
+<td>1.4e-1</td>
+<td>2.8e-4</td>
+<td>2.7e-4</td>
+<td>1.8e-4</td>
+</tr>
+<tr>
+<td>3508</td>
+<td>small</td>
+<td>1.4e-1</td>
+<td>1.6e-5</td>
+<td>2.2e-4</td>
+<td>1.9e-4</td>
+</tr>
+</tbody>
+</table>
+<p>The density error of <code>"device"</code> is within 1.2–4.2× of <code>"host64"</code>'s (P rel
+  1.0e-4 to 8.2e-4 against 2.4e-5 to 6.7e-4). This Mac's fp32 GEMM is
+  pessimistic. It is about 10× less accurate than exact products accumulated
+  in fp32 per 128-row block, and <code>"native"</code> on Trn2 was 10–45× more accurate
+  than on this CPU. With that blocked product as the GEMM, <code>"device"</code> and
+  <code>"host64"</code> agree within 1–3× at n = 1024 / 2048 (2.6e-5 to 7.5e-5 against
+  1.4e-5 to 8.1e-5 Ha). The window-10 bench measures the device itself.
+- In an SCF, X depends only on the geometry. Pass S on the first iteration
+  and <code>X=result.X</code> on every later one, or build X once with
+  <code>trnsolver.orthogonalizer(S).X</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">r</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">density_purification</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">S64</span><span class="p">,</span> <span class="n">n_occ</span><span class="o">=</span><span class="n">n_occ</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"sp2"</span><span class="p">)</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">X</span>  <span class="c1"># on F's device, in F's dtype ("device"); float64 on the host ("host64")</span>
+<span class="k">while</span> <span class="ow">not</span> <span class="n">converged</span><span class="p">:</span>
+    <span class="n">F</span> <span class="o">=</span> <span class="n">fock</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">P</span><span class="p">)</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">trnsolver</span><span class="o">.</span><span class="n">density_purification</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">X</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">n_occ</span><span class="o">=</span><span class="n">n_occ</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"sp2"</span><span class="p">)</span>
+</code></pre></div>
+<p>The transforms stay in the call, since F changes every iteration. A host
+  float64 <code>X</code> passed to <code>"device"</code> is cast and copied to the device on every
+  call; <code>result.X</code> from a <code>"device"</code> call is already there.
+- Compiling: the loop (<code>matfun._purify_fixed</code>) traces to one graph under
+  <code>torch.compile(fullgraph=True)</code>, but on Trn2 that pays only at n ≤ 1024
+  (sp2, gapped: 0.0165 s compiled at 512; 0.041 s compiled against 0.062–0.068
+  s eager at 1024). At 2048 the compiled loop was slower (0.121 against 0.091 s
+  eager), at 3508 at parity, and the cold compile ran past 19 minutes at both.
+  <code>density_purification</code> runs eagerly; compile the loop yourself only for
+  n ≤ 1024.
+- Returns a <code>PurificationResult</code>: <code>P</code> (the AO projector <code>X P' Xᵀ</code>, so
+  <code>PSP = P</code>, <code>tr(PS) = n_occ</code>; the closed-shell density is <code>2P</code>), <code>P_orth</code>,
+  <code>X</code>, <code>energy = tr(PF)</code>, <code>idempotency_error = ‖P'² − P'‖_F</code>,
+  <code>trace_error = |tr P' − n_occ|</code>, <code>history</code> (<code>tr(P' − P'²)</code> at the start of
+  each iteration, free of extra products), <code>iters</code>, <code>ns_iters</code>, <code>ns_residual</code>
+  (with <code>"device"</code>: <code>‖XᵀSX − I‖_F/√m</code> of the corrected float64 <code>X</code>, before
+  rounding to F's dtype), <code>x_refinements</code>.
+- <code>iters</code> defaults to 80. Iterations to <code>tr(P' − P'²) &lt; 1e-10</code> in fp64 on the
+  synthetic spectra of <code>scripts/bench_purification.py</code> (core levels to −20,
+  valence band, virtuals to +8; n = 64 / 512 / 1024 / 2048):</p>
+<table>
+<thead>
+<tr>
+<th>gap</th>
+<th>canonical</th>
+<th>SP2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.5</td>
+<td>27 / 30 / 32 / 33</td>
+<td>35 / 39 / 40 / 42</td>
+</tr>
+<tr>
+<td>1e-2</td>
+<td>42 / 57 / 63 / 69</td>
+<td>55 / 58 / 60 / 62</td>
+</tr>
+<tr>
+<td>1e-6</td>
+<td>66 / 99 / 123 / &gt;150</td>
+<td>97 / 105 / 108 / 113</td>
+</tr>
+</tbody>
+</table>
+<p>SP2 takes about one product per iteration where canonical takes two, and
+  its count barely grows with n.</p>
+<h3 id="precision"><code>precision=</code><a class="headerlink" href="#precision" title="Permanent link">&para;</a></h3>
+<p>Each product goes through a spec, per iteration:</p>
+<table>
+<thead>
+<tr>
+<th>spec</th>
+<th>product</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>None</code>, <code>"native"</code></td>
+<td><code>torch.matmul</code> in the iterate's dtype</td>
+</tr>
+<tr>
+<td><code>"fp32"</code></td>
+<td>operands cast to fp32, result cast back</td>
+</tr>
+<tr>
+<td><code>"fp64"</code>, <code>"ozaki1"</code>, <code>"ozaki2"</code></td>
+<td><code>trnblas.gemm_fp64(scheme=...)</code>, result cast back</td>
+</tr>
+<tr>
+<td>dict</td>
+<td><code>trnblas.gemm_fp64(**spec)</code>, e.g. <code>{"scheme": "ozaki2", "moduli": 14}</code></td>
+</tr>
+<tr>
+<td>callable</td>
+<td><code>(A, B) -&gt; C</code></td>
+</tr>
+<tr>
+<td>list of the above</td>
+<td>entry k for iteration k, the last entry after the end and for the transforms</td>
+</tr>
+</tbody>
+</table>
+<p>The iterate stays in the input dtype: low precision only enters as split
+pieces inside <code>gemm_fp64</code>, never as the working precision (trnsci/trnsci#176).
+A staged schedule such as <code>["fp32"] * 20 + ["ozaki1"]</code> (the TPU DFT precedent,
+arXiv 2202.01255, ran fp32 iterations, then fp64-emulated ones) restores fp64
+idempotency, but the occupied subspace keeps the O(fp32) rotation of the early
+stage: at gap 0.5 the density error is 4e-6 / 2e-5 / 1e-4 at n = 256 / 1024 /
+2048, while the energy error (second order in the rotation) is 1e-11 / 3e-10
+/ 8e-9 relative. The SCF's own iterations
+remove that rotation; a single purification does not.</p>
 <h2 id="backend-notes">Backend notes<a class="headerlink" href="#backend-notes" title="Permanent link">&para;</a></h2>
 <p>Householder tridiagonalization is n − 2 dependent BLAS-2 steps and leaves the Tensor Engine idle (#48). A parallel-ordered Jacobi step rotates n/2 disjoint pairs at once, so a batch of matrices advances in lockstep with no long dependency chain. In the kernel the Tensor Engine applies the step's partner permutation (an exact matmul shared by every tile) and the Vector Engine applies the rotations. For measurements see #48; the fair CPU baseline splits the batch across the same threads, which is 1.6–5.8× faster than one batched <code>torch.linalg.eigh</code> call (#54, v0.19.0).</p>
 <h2 id="occupied_subspacef-k-guessnone-buffernone-passes4-tolauto-rtol01-degreenone-uppergershgorin-refreshnone"><code>occupied_subspace(F, k, *, guess=None, buffer=None, passes=4, tol="auto", rtol=0.1, degree=None, upper="gershgorin", refresh=None)</code><a class="headerlink" href="#occupied_subspacef-k-guessnone-buffernone-passes4-tolauto-rtol01-degreenone-uppergershgorin-refreshnone" title="Permanent link">&para;</a></h2>
