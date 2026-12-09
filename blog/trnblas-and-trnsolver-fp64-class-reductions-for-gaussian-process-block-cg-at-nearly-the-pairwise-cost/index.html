@@ -5557,7 +5557,7 @@
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
                           <span class="md-ellipsis">
                             
-                              12 min read
+                              13 min read
                             
                           </span>
                         </div>
@@ -5617,6 +5617,10 @@
 </tbody>
 </table>
 <p>All device numbers: trn2.3xlarge, public Neuron SDK 2.33.1 (neuronx-cc 2.28.7631, torch-neuronx 2.14.3, NKI 0.7.0), one logical core at LNC=2, host pinned to 2 vCPUs. "Quiet" means an exclusive whole-chip block; otherwise the chip was shared with work on other cores.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Update (2026-12-09)</p>
+<p><code>cg_block</code>'s ff path now calls <code>dot_cols</code> in a release: <a href="https://github.com/trnsci/trnsolver/pull/161">trnsolver#161</a>, in <a href="https://github.com/trnsci/trnsolver/releases/tag/v0.26.0">trnsolver v0.26.0</a>. On Trn2 in window 10 it ran at 1.027× pairwise, the box-only patch's figure, and its <code>sha_X</code> equalled the per-column loop's (<a href="https://github.com/trnsci/trnsolver/pull/161#issuecomment-7515569160">results</a>). The pairwise outlier below has also been explained; see the correction there.</p>
 </div>
 <h2 id="the-problem">The problem<a class="headerlink" href="#the-problem" title="Permanent link">&para;</a></h2>
 <p>CG's step lengths come from inner products. trnsolver's deterministic <code>"pairwise"</code> reduction, from the <a href="../trnsparse-and-trnsolver-a-million-point-gaussian-process-on-one-trn2-chip-and-what-the-hardware-actually-limits/">million-point GP post</a>, forms fp32 products, folds them in a fixed tree of elementwise halvings on the device, and finishes in host fp64. <code>"host64"</code> downloads the fp32 products and sums them in fp64 on the host. On fp32 CG vectors in window 8 they gave 17–25 and 18–29 correct bits; host64 is capped because its products are already rounded (<a href="https://github.com/trnsci/trnsolver/pull/153#issuecomment-7206304015">trnsolver#153</a>).</p>
@@ -5687,6 +5691,16 @@
 <p><strong>No width wins everywhere.</strong> At n = 1e6, widths from 1024 up are 1.7–1.8× slower. At R = 129, 1024 is best, and at 512 the reductions sit 31.33 ms above pairwise, 9.8% of the R = 33 iteration: a miss. At the GP shape 512 is slower than both 256 and 4096, also unexplained. At 256 each group is one column, so the fastest setting runs single-column tiles: the win at the GP shape comes from fewer launches and syncs, not wider instructions.</p>
 <p><strong>The layout is now the biggest part of a call.</strong> At width 512 a call spent 3.54 ms on layout, against 1.57 ms in the kernel and 0.89 ms on download and finish. A solver that kept its blocks in the kernel's layout across iterations could skip that step. None does yet.</p>
 <p><strong>ff isn't free in block CG; the operator hides it.</strong> At 1e5 the bare reductions cost 6.3 ms per iteration with pairwise and 23.0 ms with <code>dot_cols</code>. A block solve with a cheaper operator would see the difference.</p>
+<div class="admonition warning">
+<p class="admonition-title">Correction (2026-12-09)</p>
+<p>The different bits came from the solve's input, not from contention.</p>
+<ul>
+<li><strong>Cause:</strong> the bench builds <code>y</code> on the host with <code>synthetic_field</code>, and in Trn2 window 10 that <code>y</code> differed between fresh processes. The first float64 <code>torch.cos</code> call per process goes through MKL's vector math library at 2 threads.</li>
+<li><strong>Host only:</strong> 8 of 31 processes gave a different <code>y</code>. With <code>MKL_CBWR=COMPATIBLE</code> or one thread, 20 of 20 were identical.</li>
+<li><strong>On the device:</strong> each <code>y</code> gave exactly one <code>sha_X</code>, in all 75 runs whose input was hashed. <code>3252f805</code> is the solve for one of the variant inputs. With the common <code>y</code> pinned, 19 of 19 runs gave <code>7eaea13f</code>, including runs with four GP processes started at once.</li>
+</ul>
+<p>So pairwise's device halvings were not sensitive to contention (<a href="https://github.com/trnsci/trnsci/pull/195#issuecomment-7520822203">trnsci#195</a>, <a href="https://github.com/trnsci/trnsolver/issues/163">trnsolver#163</a>).</p>
+</div>
 <p><strong>One pairwise solve gave different bits.</strong> Under heavy DMA contention from another workload on the same chip, one pairwise GP solve at 1e5 returned <code>sha_X</code> <code>3252f805</code> and a residual of 9.2789e-5. The ten pairwise solves after it gave <code>7eaea13f</code> and 9.2624e-5. The ff solve in the same slot was bitwise stable, like every ff run, even though ff also uses pairwise for the preconditioner's QᵀV. One sample can't tell a contention-sensitive result in pairwise's device halvings from something else in that run. It needs a targeted repeat, with the race stress for <a href="https://github.com/trnsci/trnblas/issues/141">trnblas#141</a> as the closest lead. The window's determinism soak found no differing digest in 5,487 unit runs over 59 digest keys (<a href="https://github.com/trnsci/trnsci/pull/195#issuecomment-7310460300">trnsci#195</a>).</p>
 <p><strong>Not measured:</strong> a released trnsolver calling <code>dot_cols</code> (the end-to-end numbers use the box-only patch), <code>cg_block</code> with <code>"auto"</code> on the batched path, the GP solve at R = 129 or at LNC=1, gmres at 3e5 on a quiet chip or its host64 and ff modes at 1e6, the batched <code>exact</code> arm's timing, and more than one logical core.</p>
 <p><strong>Fit.</strong> VectorE and GpSimd round to nearest even, which the E0 gate re-checks every window, so the error-free transformations are exact. NKI lets a library pin the summation order to n, so the bits don't depend on LNC. The awkward part is the finish: with no fp64 on the device, an exactly rounded result needs a host sum, so every reduction pays a launch and a sync. That is why host64 still wins below 3e5 rows, and why block CG paid 3R times. The asks for AWS Neuron:</p>

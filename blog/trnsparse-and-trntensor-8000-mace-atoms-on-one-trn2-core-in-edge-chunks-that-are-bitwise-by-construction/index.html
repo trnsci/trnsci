@@ -5632,6 +5632,16 @@
 </table>
 <p>No library changed: the chunks call <a href="https://github.com/trnsci/trnsparse/releases/tag/v0.18.0">trnsparse 0.18.0</a> and <a href="https://github.com/trnsci/trntensor/releases/tag/v0.27.0">trntensor 0.27.0</a> as released. The device runs used the exemplar at <code>e443c3b</code>, whose chunking code is v0.2.5's. Device numbers: trn2.3xlarge, public Neuron SDK 2.33.1, fp32, one logical core at LNC=2 unless stated; full setup under Numbers. Sources: the <a href="https://github.com/trnsci/trnsci/pull/197#issuecomment-7264100639">window-9 device results</a>, the <a href="https://github.com/trnsci/trnsci/pull/197#issuecomment-7310130709">runbook</a>, the <a href="https://github.com/trnsci/trnsci/pull/197">#197 description</a> and <a href="https://github.com/trnsci/trnsci/issues/198">#198</a>.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Update (2026-12-09)</p>
+<p><a href="https://github.com/trnsci/trnsci/pull/207">trnsci#207</a>, in <a href="https://github.com/trnsci/trnsci/releases/tag/v0.2.6">trnsci v0.2.6</a>, also forms each interaction's radial weights per edge chunk (<code>--edge-chunk-chain on</code>, the default with <code>--edge-chunk</code>), so the <code>[E, 512 + 1280]</code> radial weights are never materialised.</p>
+<ul>
+<li><strong>Scale:</strong> in Trn2 window 10, 16,000 atoms (8000 × 2) fit in 14.2 GB of one logical core, and 32,000 (8000 × 4) fit in 18.9 GB. Both run at 895 ms per 8000-atom structure, with forces 1.17–1.18e-5 from CPU MACE.</li>
+<li><strong>Checks:</strong> the chunk checks are bitwise, and the K hashes equal window 9's.</li>
+<li><strong>Harness fixes:</strong> the PR fixes the two problems listed below. The split check now runs in the batch's own edge chunks, and the CPU-reference cache key carries across machines: 45 of 45 hits on the box from a cache built elsewhere.</li>
+</ul>
+<p>Details are in the <a href="https://github.com/trnsci/trnsci/pull/207#issuecomment-7520788560">window-10 results</a>.</p>
+</div>
 <h2 id="the-problem">The problem<a class="headerlink" href="#the-problem" title="Permanent link">&para;</a></h2>
 <p>In Trn2 window 8, 216 × 32, 1728 × 8 and an 8000-atom TiC bulk cell all ran out of device memory. Each failure was one allocation: the <code>[E, 5120]</code> fp32 messages of interaction 1, at 20,480 bytes per padded edge. They sit in HBM only because <code>conv_tp</code> writes them and <code>segment_sum</code> reads them back, and they capped one logical core at about 300k edges.</p>
 <p>The CUDA-shaped fix cuts the edge list into ranges and adds each range's partial node sums into the output. GPU MACE codes scatter with atomics whose order varies run to run, so chunking costs them no reproducibility they had. The trnsci step promises forces that are bitwise identical across reruns and across LNC=1 and LNC=2 (<a href="../trntensor-and-trnsparse-a-mace-force-step-on-trainium-from-14-s-to-40-ms/">11-25 post</a>). Edge ranges give a node whose edges straddle two ranges an extra addition, in an order the unchunked plan never used.</p>
