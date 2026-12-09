@@ -6,7 +6,7 @@ comments: true
 
 # trnsolver: SCF without an eigensolver, the density from matrix products alone
 
-trnsolver 0.26.0 adds `density_purification`, which builds the SCF density matrix from the Fock and overlap matrices using only matrix products. On one Trn2 logical core, on synthetic SCF-like problems, a density step takes 0.093 s at n = 2048 and 0.231 s at n = 3508. That is 29.9× and 53.5× faster than fp64 `eigh` on the host's two pinned vCPUs. The density is fp32, with 3.65× and 5.5× the energy error of doing the basis transforms in host fp64. Those host transforms were the first default, and they cut the speed-up to 2.8×. The design swaps an algorithm that doesn't map to the hardware for one made only of the hardware's native op. This post is for anyone running SCF or DFT on Trainium.
+trnsolver 0.26.0 adds `density_purification`, which builds the SCF density matrix from the Fock and overlap matrices using only matrix products. On one Trn2 logical core, on synthetic SCF-like problems, a density step takes 0.093 s at n = 2048 and 0.231 s at n = 3508. That is 29.9× and 53.5× faster than fp64 `eigh` on the host's two pinned vCPUs. The density is fp32, with 3.65× and 5.5× the energy error of doing the basis transforms in host fp64. That was the first default, and it was only 2.8× faster than `eigh`. The design swaps an algorithm that doesn't map to the hardware for one made only of the hardware's native op. This post is for anyone running SCF or DFT on Trainium.
 
 <!-- more -->
 
