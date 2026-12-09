@@ -19,6 +19,10 @@ comments: true
 
     All device numbers: trn2.3xlarge, public Neuron SDK 2.33.1 (neuronx-cc 2.28.7631, torch-neuronx 2.14.3, NKI 0.7.0), one logical core at LNC=2, host pinned to 2 vCPUs. "Quiet" means an exclusive whole-chip block; otherwise the chip was shared with work on other cores.
 
+
+!!! note "Update (2026-12-09)"
+    `cg_block`'s ff path now calls `dot_cols` in a release: [trnsolver#161](https://github.com/trnsci/trnsolver/pull/161), in [trnsolver v0.26.0](https://github.com/trnsci/trnsolver/releases/tag/v0.26.0). On Trn2 in window 10 it ran at 1.027× pairwise, the box-only patch's figure, and its `sha_X` equalled the per-column loop's ([results](https://github.com/trnsci/trnsolver/pull/161#issuecomment-7515569160)). The pairwise outlier below has also been explained; see the correction there.
+
 ## The problem
 
 CG's step lengths come from inner products. trnsolver's deterministic `"pairwise"` reduction, from the [million-point GP post](2026-11-04-gp-million-points.md), forms fp32 products, folds them in a fixed tree of elementwise halvings on the device, and finishes in host fp64. `"host64"` downloads the fp32 products and sums them in fp64 on the host. On fp32 CG vectors in window 8 they gave 17–25 and 18–29 correct bits; host64 is capped because its products are already rounded ([trnsolver#153](https://github.com/trnsci/trnsolver/pull/153#issuecomment-7206304015)).
@@ -118,6 +122,15 @@ The memsets zero SBUF accumulators, not PSUM, so the [PSUM accumulation rule](20
 **The layout is now the biggest part of a call.** At width 512 a call spent 3.54 ms on layout, against 1.57 ms in the kernel and 0.89 ms on download and finish. A solver that kept its blocks in the kernel's layout across iterations could skip that step. None does yet.
 
 **ff isn't free in block CG; the operator hides it.** At 1e5 the bare reductions cost 6.3 ms per iteration with pairwise and 23.0 ms with `dot_cols`. A block solve with a cheaper operator would see the difference.
+
+!!! warning "Correction (2026-12-09)"
+    The different bits came from the solve's input, not from contention.
+
+    - **Cause:** the bench builds `y` on the host with `synthetic_field`, and in Trn2 window 10 that `y` differed between fresh processes. The first float64 `torch.cos` call per process goes through MKL's vector math library at 2 threads.
+    - **Host only:** 8 of 31 processes gave a different `y`. With `MKL_CBWR=COMPATIBLE` or one thread, 20 of 20 were identical.
+    - **On the device:** each `y` gave exactly one `sha_X`, in all 75 runs whose input was hashed. `3252f805` is the solve for one of the variant inputs. With the common `y` pinned, 19 of 19 runs gave `7eaea13f`, including runs with four GP processes started at once.
+
+    So pairwise's device halvings were not sensitive to contention ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7520822203), [trnsolver#163](https://github.com/trnsci/trnsolver/issues/163)).
 
 **One pairwise solve gave different bits.** Under heavy DMA contention from another workload on the same chip, one pairwise GP solve at 1e5 returned `sha_X` `3252f805` and a residual of 9.2789e-5. The ten pairwise solves after it gave `7eaea13f` and 9.2624e-5. The ff solve in the same slot was bitwise stable, like every ff run, even though ff also uses pairwise for the preconditioner's QᵀV. One sample can't tell a contention-sensitive result in pairwise's device halvings from something else in that run. It needs a targeted repeat, with the race stress for [trnblas#141](https://github.com/trnsci/trnblas/issues/141) as the closest lead. The window's determinism soak found no differing digest in 5,487 unit runs over 59 digest keys ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7310460300)).
 
