@@ -6,7 +6,7 @@ comments: true
 
 # trnsci: the device was deterministic; the host wasn't
 
-In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 saw a differing `sha_X` in 20 of 69 fresh processes and traced it to the solve's input `y`, which the host builds in float64. The first `torch.cos` call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different `y`. In all 75 runs that hashed the input, each `y` led to exactly one solution, and with `y` pinned, 19 of 19 solves were bitwise. The device side held: 9,998 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.
+In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 saw a differing `sha_X` in 20 of 69 fresh processes and traced it to the solve's input `y`, which the host builds in float64. The first `torch.cos` call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different `y`. In all 75 runs that hashed the input, each `y` led to exactly one solution, and with `y` pinned, 19 of 19 solves were bitwise. The device side held: 19,388 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.
 
 <!-- more -->
 
@@ -164,14 +164,14 @@ Host tolerances by host ([trnsolver#164](https://github.com/trnsci/trnsolver/iss
 
 After [trnsolver#165](https://github.com/trnsci/trnsolver/pull/165), `tests/test_matfun.py` passes 88 of 88 on both hosts. Real regressions show up at 1e-5 and above.
 
-The determinism soak, the six released libraries' digest and determinism units at LNC=2, counts to 12-08 14:50Z, the last posted; the soak ran on ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7520822203), [window-10 record](https://github.com/trnsci/trnsci/issues/35#issuecomment-7540324802)):
+The determinism soak, the six libraries' digest and determinism units at LNC=2 on the window-9 wheels, final counts to 12-09 09:08Z ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7546662808), [window-10 record](https://github.com/trnsci/trnsci/issues/35#issuecomment-7540324802)):
 
 | set | unit runs | digest keys | differing | LNC-variant | flaky |
 |---|---|---|---|---|---|
-| window 10, logical cores 0–3 (1,766 / 1,757 / 666 / 322) | 4,511 | 59 | 0 | 0 | 0 |
-| windows 9 and 10 | 9,998 | 59 | 0 | 0 | 0 |
+| window 10, logical cores 0–3 (4,115 / 4,106 / 3,015 / 2,665) | 13,901 | 59 | 0 | 0 | 0 |
+| windows 9 and 10 | 19,388 | 59 | 0 | 0 | 0 |
 
-Every unit exited cleanly, and every digest key has one value across four logical cores and two windows. The one always-failing test is trntensor#146's, 621 of 621 over both windows; its fix shipped in trntensor 0.27.1. Window 10's soak ran at LNC=2 only, so it adds run-to-run and core-to-core evidence, not LNC evidence.
+Every unit exited cleanly, and every digest key has one value across four logical cores and two windows. The one always-failing test is trntensor#146's, 1,208 of 1,208 over both windows; its fix shipped in trntensor 0.27.1. Window 10's soak ran at LNC=2 only, so it adds run-to-run and core-to-core evidence, not LNC evidence.
 
 That is the design paying out. In kernels with a fixed summation order, whole chunks per LNC program, one writer per tile and no atomics, a run has nothing left to choose. The GP solve's device half is the fused operator kernel plus device aten ops that are bitwise at a fixed LNC, so its hash followed `y` and nothing else.
 
