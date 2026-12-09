@@ -6,7 +6,7 @@ comments: true
 
 # trnsci: the device was deterministic; the host wasn't
 
-In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 reproduced the outlier in 20 of 69 fresh processes and traced it to the solve's input `y`, which the host builds in float64. The first `torch.cos` call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different `y`. In all 75 runs that hashed the input, each `y` led to exactly one solution, and with `y` pinned, 19 of 19 solves were bitwise. The device side held: 9,998 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.
+In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 saw a differing `sha_X` in 20 of 69 fresh processes and traced it to the solve's input `y`, which the host builds in float64. The first `torch.cos` call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different `y`. In all 75 runs that hashed the input, each `y` led to exactly one solution, and with `y` pinned, 19 of 19 solves were bitwise. The device side held: 9,998 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.
 
 <!-- more -->
 
@@ -24,7 +24,7 @@ In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different
 
 The GP exemplar ([trnsci#109](https://github.com/trnsci/trnsci/issues/109)) solves 33 right-hand sides per call with `cg_block`: the data vector `y` and 32 random-sign probes. The trnsolver bench behind its numbers hashes the solution X as `sha_X`, and the suite compares that hash across runs as a determinism check.
 
-In window 9, one of eleven pairwise solves at n = 1e5 returned `sha_X` `3252f805` and a true residual of 9.2789e-5; the other ten gave `7eaea13f` and 9.2624e-5. It was the only solve that ran during another workload's DMA-contention test. The [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) and the [soak post](2026-12-06-suite-determinism-soak.md) both said one sample couldn't settle it, and the first leaned toward contention, with the race hunted in [trnblas#141](https://github.com/trnsci/trnblas/issues/141) as the closest lead.
+In window 9, one of eleven pairwise solves at n = 1e5 returned `sha_X` `3252f805` and a true residual of 9.2789e-5; the other ten gave `7eaea13f` and 9.2624e-5. It was the only solve that ran during another workload's DMA-contention test. The [fp64-reductions post](2026-12-06-gp-fp64-reductions.md) and the [soak post](2026-12-06-suite-determinism-soak.md) both said one sample couldn't settle it, and the first leaned toward contention, with the race hunted in [trnblas#141](https://github.com/trnsci/trnblas/issues/141) as the closest lead. The fp64-reductions post now carries a dated correction (2026-12-09).
 
 What neither post questioned was the comparison itself. Equal outputs mean something only if the inputs were equal, and the bench didn't record a hash of its input.
 
@@ -59,7 +59,7 @@ flowchart LR
 
 Window 10 turned the anomaly into a measurement. Every repetition was a fresh process; the soak's one bug, [trntensor#146](https://github.com/trnsci/trntensor/issues/146), had already shown that a seeded result can depend on what ran first in a process. Each run hashed its solution's `y` column apart from the 32 probe columns. After the solve it hashed the pieces on fixed inputs: the right-hand-side block B, B's column 0 as `sha_B`, the operator, the preconditioner and the pairwise reductions. It also logged what else was running on the chip. The counts are under Numbers.
 
-**Contention.** The outlier appeared in a quiet whole-chip block (1 of 6), not next to another device job on a neighbouring core (0 of 6), and not in 60 solves in one process while 60 short device processes started and exited around it. Four GP processes started together raised the rate to 10 of 16, but that is four processes building their inputs on the same CPUs: host load, not DMA traffic.
+**Contention.** The outlier appeared in a quiet whole-chip block (1 of 6), not next to another device job on a neighbouring core (0 of 6), and not in 60 solves in one process while 60 short device processes started and exited around it. Four GP processes started together raised the rate to 10 of 16. Those are four processes building their inputs on the same CPUs at once, which points at host load, not DMA traffic.
 
 **The device.** The operator, the preconditioner and both pairwise reductions hashed the same within and across processes, shifted device allocations changed nothing, and the 32 probe columns of X were bitwise identical in every run. Only the `y` column ever moved.
 
@@ -180,7 +180,6 @@ That is the design paying out. In kernels with a fixed summation order, whole ch
 - [trnsolver#163](https://github.com/trnsci/trnsolver/issues/163): build `y` at 1 thread around `synthetic_field`, record `sha_B` in every result row, and make the same change in the umbrella's `examples/gp_regression`.
 - [trnsolver#164](https://github.com/trnsci/trnsolver/issues/164): sp2's iteration margin, with a couple of extra iterations or an idempotency-checked stop, a design question for [trnsolver#149](https://github.com/trnsci/trnsolver/issues/149).
 - [trnsci#210](https://github.com/trnsci/trnsci/issues/210): bound the MLIP forces at a few fp32 ulps where MKL runs on AVX-512, or run the test's GEMMs under CBWR or 1 thread, so that it still fails on a wrong chunk boundary.
-- A dated correction on the [fp64-reductions post](2026-12-06-gp-fp64-reductions.md), linking here.
 - [trnsci#195](https://github.com/trnsci/trnsci/pull/195): the lock-protocol and soak tooling for future windows.
 - The [roadmap](https://trnsci.dev/roadmap/), the [suite-wide tracker](https://github.com/trnsci/trnsci/issues/1) and [trnsci.dev](https://trnsci.dev).
 
