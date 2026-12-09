@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-12-09
+
 ### Added
 
 - `examples/mlip`: chain chunks, `mace_trnsci_step.py --edge-chunk-chain on`
@@ -32,6 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extras minimums: `trnblas>=0.17` (per-kernel NKI allocator, `gemm_fp64`
+  device combine at any N), `trnsolver>=0.26` (`density_purification`,
+  batched `cg_block` reductions), `trnsparse>=0.18.1` (feature-split
+  `segment_sum` / `gather` in 2^29-byte row blocks) and `trntensor>=0.27.1`
+  (seeded `cp_decompose` reproducible on the device). trnfft and trnrand are
+  unchanged. The trnsci conda recipe's `run` minimums follow, and the four
+  library recipes pin the new releases (sdist sha256 from PyPI);
+  trnsolver's recipe now needs `trnblas >=0.16`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md`: window-10 rows
+  ([#35](https://github.com/trnsci/trnsci/issues/35#issuecomment-7540324802)).
 - `conda-recipes/trnsci` pins trnsci 0.2.5 (sdist sha256 from PyPI), as
   the 0.2.4 recipe followed its release.
 
