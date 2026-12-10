@@ -93,6 +93,27 @@ def test_missing_reference_raises(bad):
         cpu_ref.worst([])
 
 
+def test_warm_host_math_once_per_thread_count(monkeypatch):
+    """trnsci/trnsci#218: the warm-up runs once per thread count and leaves
+    torch's global RNG alone (the structure rattle and anything seeded after
+    it must not move)."""
+    monkeypatch.setattr(cpu_ref, "_WARMED_THREADS", set())
+    old = torch.get_num_threads()
+    state = torch.get_rng_state()
+    try:
+        torch.set_num_threads(1)
+        cpu_ref.warm_host_math()
+        cpu_ref.warm_host_math()
+        assert cpu_ref._WARMED_THREADS == {1}
+        if old != 1:
+            torch.set_num_threads(old)
+            cpu_ref.warm_host_math()
+            assert cpu_ref._WARMED_THREADS == {1, old}
+    finally:
+        torch.set_num_threads(old)
+    assert torch.equal(state, torch.get_rng_state())
+
+
 # ── live: block-diagonal MACE batches (mace-torch + trntensor + trnsparse) ──
 
 
