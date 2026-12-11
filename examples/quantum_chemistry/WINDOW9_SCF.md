@@ -34,10 +34,20 @@ cd $W/trnsci
 python -c "import inspect, trnsolver; assert 'transforms' in inspect.signature(trnsolver.density_purification).parameters"
 export S=examples/quantum_chemistry/scf_staged_precision.py C=$W/cache J=$W/scf9.jsonl
 # Timed runs: one logical core, host pinned to 2 vCPUs, as in window 8.
-export RUN="env NEURON_RT_VISIBLE_CORES=0 OMP_NUM_THREADS=2 TRNBLAS_REQUIRE_NKI=1 taskset -c 4,10"
+# OpenBLAS is pinned to 1 thread in every SCF run, on the device and on the host (see below).
+export RUN="env NEURON_RT_VISIBLE_CORES=0 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 TRNBLAS_REQUIRE_NKI=1 taskset -c 4,10"
+# Host-only SCF runs whose energies are compared with device rows (CPU emulation, step 1).
+export CPU="env OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1"
 # Host-only builds and references: every vCPU is fine when the box is otherwise idle.
 export HOST="env OMP_NUM_THREADS=12"
 ```
+
+- **`OPENBLAS_NUM_THREADS=1` in `RUN` and `CPU`.**
+  - The minao guess is host fp64 through PySCF and numpy, so it goes through OpenBLAS. OpenBLAS's thread count changes the guess's last bits, and with them the converged energy at the 1e-12 Ha level.
+  - Pinning it in both the device runs and the host-only SCF runs makes them compare bit for bit.
+  - In window 10.5 the device steps ran at 1 thread and the host-only runs at 2 (from `OMP_NUM_THREADS`). That accounts for alkane10's small energy difference against CPU emulation (trnsci#196, window-10.5 comment, section 5).
+  - Window 9 did not set the variable.
+  - `HOST` builds the cached inputs and references once; every later run reads the same files (their sha256 is recorded), so it keeps all vCPUs.
 
 - `TRNBLAS_REQUIRE_NKI=1` makes a failed `gemm_fp64` kernel raise instead of silently falling back to host fp64.
 - On a device the script prints `trnblas.gemm_fp64 route: kernel`. If it prints `host`, stop: the a/b/c times would not be device times.
@@ -56,7 +66,7 @@ The NEFF cache keeps them, so the timed modes later run warm. It records the sec
 
 | # | command | est. | decides / records |
 |---|---|---|---|
-| 1 | `pytest -q tests/test_scf_staged_precision.py` | 1 min | the box's CPU reproduces the CPU table below (emulated Ozaki, libraries pinned to their pytorch backends) |
+| 1 | `$CPU pytest -q tests/test_scf_staged_precision.py` | 1 min | the box's CPU reproduces the CPU table below (emulated Ozaki, libraries pinned to their pytorch backends) |
 | 2 | **compile:** `for s in water benzene alkane10; do timeout 1140 $RUN python $S --system pyscf:$s --device neuron --cache-dir $C --warmup-only --json $J --step-budget-s 1080; done` | 5–19 min each (cold) | compile cost per level and system. The first call through each route doubles as the device smoke test: fp32 SP2 with `transforms="host64"`, trntensor fp32 DF J/K, and `gemm_fp64` at 4–8 slices. |
 | 3 | `timeout 1140 $RUN python $S --system pyscf:water --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 1–3 min warm (a ≈ 440 `gemm_fp64` calls) | energies must match the CPU table to 1e-10 (a) and 1e-9 (b, c) |
 | 4 | `timeout 1140 $RUN python $S --system pyscf:benzene --device neuron --modes a b c fp32 --json $J --step-budget-s 1080 -v` | 2–6 min (a ≈ 410 calls) | first real E4 row (n_ao 114) |
