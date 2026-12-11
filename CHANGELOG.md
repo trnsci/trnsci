@@ -7,10 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-12-11
+
 ### Changed
 
-- `conda-recipes/trnsci` pins trnsci 0.2.7 (sdist sha256 from PyPI), as
-  the 0.2.6 recipe followed its release.
+- Extras require the 2026-12-11 releases: trnblas>=0.18.0, trnfft>=0.32.0,
+  trnrand>=0.16.0, trnsolver>=0.27.0, trnsparse>=0.19.0 and trntensor>=0.28.0.
+  Each library's `[torchneuron]` extra now requires `nki>=0.8.0` (Neuron SDK
+  2.34), validated on Trn2 in window 10.5
+  ([#205](https://github.com/trnsci/trnsci/issues/205)). SDK 2.33 is no longer
+  supported on the native path; the `[neuron]` (PyTorch/XLA, Trn1) extras are
+  unchanged. These releases change packaging, CI and docs only.
+- `conda-recipes`: the six library recipes pin the new releases (sdist sha256
+  from PyPI); the trnsci recipe's run minimums match `[all]`. The trnsci recipe
+  itself pins trnsci 0.2.7 (sdist sha256 from PyPI), as the 0.2.6 recipe
+  followed its release, and moves to 0.2.8 after this sdist is published.
+- docs: roadmap versions; a validation-status note on the floor releases.
 
 ## [0.2.7] — 2026-12-11
 
