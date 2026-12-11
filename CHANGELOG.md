@@ -7,10 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-12-11
+
 ### Changed
 
-- `conda-recipes/trnsci` pins trnsci 0.2.6 (sdist sha256 from PyPI), as
-  the 0.2.5 recipe followed its release.
+- `[all]`, `[solver]` and `[tensor]` extras: trnsolver>=0.26.1 and
+  trntensor>=0.27.2, the window-10.5 releases (SDK 2.34 / NKI 0.8.0,
+  [#205](https://github.com/trnsci/trnsci/issues/205)). trnsolver 0.26.1 fixes
+  `gmres_ir` with float64 input on SDK 2.34; trntensor 0.27.2 resolves
+  lazy-conj operands before `einsum` on the device.
+- `conda-recipes`: the trnsolver and trntensor recipes pin the new releases
+  (sdist sha256 from PyPI); the trnsci recipe's run minimums match `[all]`.
+  The trnsci recipe itself pins trnsci 0.2.6 (sdist sha256 from PyPI), as the
+  0.2.5 recipe followed its release, and moves to 0.2.7 after this sdist is
+  published.
+- docs: validation-status and roadmap rows for trnsolver 0.26.1 and
+  trntensor 0.27.2 (window 10.5).
+
+### Fixed
+
+- `examples/mlip`: warm the host math ops before a process's first CPU
+  reference, so the fp32 reference is no longer intermittently wrong by
+  about −1 eV in a fresh process
+  ([#218](https://github.com/trnsci/trnsci/issues/218),
+  [#220](https://github.com/trnsci/trnsci/pull/220)).
 
 ## [0.2.6] — 2026-12-09
 
