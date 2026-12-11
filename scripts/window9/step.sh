@@ -33,6 +33,22 @@
 #   --lock-core J     override the core-lock index
 #   --want-x MODE     wait (default): wait for the flag to clear;
 #                     yield: exit 75 at once if it is set (the soak's mode)
+#   --trace-cache M   the NKI trace cache (trnsci/trnsci#219) [fresh]
+#                     fresh: NKI_ENABLE_TRACE_CACHE=0 and an empty per-step
+#                       NKI_TRACE_CACHE_URL, removed at exit. Correctness runs
+#                       (conformance, the determinism soak, -m neuron) use this,
+#                       so every step traces its kernels anew (#104).
+#                     persist: NKI_ENABLE_TRACE_CACHE=1 and the lane-private
+#                       LANE/trace-cache/sdk<W9_SDK>-nki<nki version>/, kept
+#                       across steps and windows. Timing runs use this; each
+#                       window also runs a fresh control row for the bitwise
+#                       check and the cold number. Needs W9_SDK (e.g. 2.34); the
+#                       nki version is read from the DLAMI interpreter, and a
+#                       directory stamped with other nki / neuronx-cc versions is
+#                       refused (a new SDK or NKI starts an empty directory).
+#                       Archive LANE/trace-cache with the NEFF caches: its keys
+#                       include the kernels' install paths, so it only hits for
+#                       the same paths.
 #   --dry-run         print the command that would run, run nothing
 #
 # Exit status: CMD's (124 timeout, 137 killed after the grace period),
@@ -43,7 +59,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MAX_STEP_S=1140
 
 CORE='' LNC=2 CPUS='' TIMEOUT=$MAX_STEP_S LANE='' LOG='' NAME=step
-LOCK_HOME=${W9_LOCK_HOME:-$HOME} LOCK_CORE='' WANTX_MODE=wait DRY=0
+LOCK_HOME=${W9_LOCK_HOME:-$HOME} LOCK_CORE='' WANTX_MODE=wait DRY=0 TRACE_MODE=fresh
 EXTRA_ENV=()
 
 die() {
@@ -64,6 +80,7 @@ while (($#)); do
 	--lock-home) LOCK_HOME=$2; shift 2 ;;
 	--lock-core) LOCK_CORE=$2; shift 2 ;;
 	--want-x) WANTX_MODE=$2; shift 2 ;;
+	--trace-cache) TRACE_MODE=$2; shift 2 ;;
 	--dry-run) DRY=1; shift ;;
 	--) shift; break ;;
 	-h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 0 ;;
@@ -80,6 +97,7 @@ done
 [[ -n $LOG ]] || die "--log is required"
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "--name must match [A-Za-z0-9._-]+"
 [[ $WANTX_MODE == wait || $WANTX_MODE == yield ]] || die "--want-x must be wait or yield"
+[[ $TRACE_MODE == fresh || $TRACE_MODE == persist ]] || die "--trace-cache must be fresh or persist"
 if [[ $LNC == 2 ]]; then
 	((CORE <= 3)) || die "trn2.3xlarge has logical cores 0-3 at LNC=2"
 	CPUS=${CPUS:-$((CORE + 2)),$((CORE + 8))}
@@ -92,6 +110,10 @@ fi
 [[ $CPUS =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cpus must be a comma list of CPU ids"
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do
 	[[ $kv =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || die "--env wants VAR=VALUE, got '$kv'"
+	case $kv in
+	NKI_ENABLE_TRACE_CACHE=* | NKI_TRACE_CACHE_URL=*)
+		die "set the NKI trace cache with --trace-cache fresh|persist, not --env ${kv%%=*}" ;;
+	esac
 done
 
 # The window-8 guard: refuse anything `timeout` cannot exec.
@@ -120,7 +142,27 @@ WANTX=$LOCK_HOME/chip.want_x
 DLAMI=${W9_DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_0}
 STEP_PATH=$DLAMI/bin:/opt/aws/neuron/bin:$PATH
 MARK=$LANE/tmp/.guard-yield.$NAME.$$
-TRACE=$LANE/tmp/nki-trace.$NAME.$$
+# The NKI trace cache (#219): fresh per step for correctness runs, a persistent
+# lane-private directory per SDK and NKI version for timing runs.
+TRACE_STAMP=''
+if [[ $TRACE_MODE == fresh ]]; then
+	TRACE=$LANE/tmp/nki-trace.$NAME.$$
+	TRACE_ON=0
+else
+	[[ ${W9_SDK:-} =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
+		|| die "--trace-cache persist needs W9_SDK set to the Neuron SDK version (e.g. 2.34), got '${W9_SDK:-}'"
+	TRACE_ON=1
+	if vers=$("$DLAMI/bin/python" -I -c 'import importlib.metadata as m; print(m.version("nki"), m.version("neuronx-cc"))' 2> /dev/null); then
+		read -r nki_v ncc_v <<< "$vers"
+		TRACE=$LANE/trace-cache/sdk$W9_SDK-nki$nki_v
+		TRACE_STAMP="nki=$nki_v neuronx-cc=$ncc_v sdk=$W9_SDK dlami=$DLAMI"
+	elif ((DRY)); then
+		TRACE=$LANE/trace-cache/sdk$W9_SDK-nki_
+		echo "step.sh: [dry-run] note: the nki version in the trace-cache path (nki_) is read from $DLAMI/bin/python at run time" >&2
+	else
+		die "--trace-cache persist: cannot read the nki / neuronx-cc versions from $DLAMI/bin/python"
+	fi
+fi
 ENVV=(
 	"NEURON_RT_VISIBLE_CORES=$CORE"
 	"NEURON_LOGICAL_NC_CONFIG=$LNC"
@@ -130,6 +172,7 @@ ENVV=(
 	"TORCH_NEURONX_NEFF_CACHE_DIR=$LANE/neff"
 	"TORCH_NEURONX_HLO_CACHE_DIR=$LANE/hlo"
 	"NEURON_COMPILE_CACHE_URL=$LANE/neuron-cc-cache"
+	"NKI_ENABLE_TRACE_CACHE=$TRACE_ON"
 	"NKI_TRACE_CACHE_URL=$TRACE"
 	"OMP_NUM_THREADS=2"
 	"MKL_NUM_THREADS=2"
@@ -153,8 +196,8 @@ CHAIN=(
 )
 
 if ((DRY)); then
-	printf '[dry-run] step %s (core %s, LNC=%s, CPUs %s, timeout %ss, wait while %s exists; log %s)\n  ' \
-		"$NAME" "$CORE" "$LNC" "$CPUS" "$TIMEOUT" "$WANTX" "$LOG"
+	printf '[dry-run] step %s (core %s, LNC=%s, CPUs %s, timeout %ss, trace cache %s, wait while %s exists; log %s)\n  ' \
+		"$NAME" "$CORE" "$LNC" "$CPUS" "$TIMEOUT" "$TRACE_MODE" "$WANTX" "$LOG"
 	printf '%q ' "${CHAIN[@]}"
 	printf '\n'
 	exit 0
@@ -163,7 +206,19 @@ fi
 mkdir -p "$LANE"/{tmp,home/.cache,neff,hlo,neuron-cc-cache} "$(dirname "$LOG")"
 ts() { date -u +%FT%TZ; }
 note() { printf '%s [%s core%s] %s\n' "$(ts)" "$NAME" "$CORE" "$*" | tee -a "$LOG" >&2; }
-cleanup() { rm -rf "$TRACE" "$MARK"; }
+if ((TRACE_ON)); then
+	# A persistent trace cache holds one SDK / NKI / compiler version only.
+	mkdir -p "$TRACE"
+	if [[ -s $TRACE/VERSIONS ]]; then
+		[[ $(< "$TRACE/VERSIONS") == "$TRACE_STAMP" ]] \
+			|| die "$TRACE was made for '$(< "$TRACE/VERSIONS")', this step runs '$TRACE_STAMP': start a new directory"
+	else
+		printf '%s\n' "$TRACE_STAMP" > "$TRACE/VERSIONS"
+	fi
+	cleanup() { rm -f "$MARK"; }
+else
+	cleanup() { rm -rf "$TRACE" "$MARK"; }
+fi
 trap cleanup EXIT
 
 while :; do
@@ -176,7 +231,7 @@ while :; do
 		sleep 15
 	done
 	rm -f "$MARK"
-	note "launch: LNC=$LNC CPUs=$CPUS timeout=${TIMEOUT}s: $(printf '%q ' "$@")"
+	note "launch: LNC=$LNC CPUs=$CPUS timeout=${TIMEOUT}s trace-cache=$TRACE_MODE${TRACE_STAMP:+ ($TRACE)}: $(printf '%q ' "$@")"
 	t0=$(date +%s)
 	rc=0
 	"${CHAIN[@]}" >> "$LOG" 2>&1 < /dev/null 8>&- || rc=$?
@@ -193,6 +248,6 @@ while :; do
 	break
 done
 note "end: rc=$rc elapsed=$((t1 - t0))s"
-printf '{"t0":%s,"t1":%s,"step":"%s","core":%s,"lnc":%s,"cpus":"%s","timeout_s":%s,"rc":%s,"log":"%s"}\n' \
-	"$t0" "$t1" "$NAME" "$CORE" "$LNC" "$CPUS" "$TIMEOUT" "$rc" "$LOG" >> "$LANE/steps.jsonl"
+printf '{"t0":%s,"t1":%s,"step":"%s","core":%s,"lnc":%s,"cpus":"%s","timeout_s":%s,"trace_cache":"%s","rc":%s,"log":"%s"}\n' \
+	"$t0" "$t1" "$NAME" "$CORE" "$LNC" "$CPUS" "$TIMEOUT" "$TRACE_MODE" "$rc" "$LOG" >> "$LANE/steps.jsonl"
 exit "$rc"

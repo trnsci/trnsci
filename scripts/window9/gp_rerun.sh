@@ -29,6 +29,9 @@
 #   conv-1e5-pairwise    bench_gp_precond.py conv, 20 iterations, --warm
 #   conv-1e5-ff-loop     the same, reduction ff, TRNSOLVER_FF_COLS=loop (old path)
 #   conv-1e5-ff-dotcols  the same, reduction ff, dot_cols / nrm2_cols (new path)
+#   conv-1e5-ff-dotcols-tc0  the control row: conv-1e5-ff-dotcols with the NKI
+#                        trace cache off (fresh); its sha_X must equal the
+#                        cached row's, and its step time is the cold number
 #   red-2p18, prep-2p18  n = 2^18: reductions; build + cache L, plan the iterations
 #   conv-2p18-pairwise, conv-2p18-ff-dotcols
 #   red-2p20, prep-2p20  n = 2^20 (L is 8.6 GB in fp64; the cache is on disk)
@@ -39,8 +42,15 @@
 # ms / iteration comparison stays like for like because both modes get the same
 # count); --warm only if two solves fit. --skip-big leaves out the 2^20 steps.
 #
+# Trace cache (trnsci/trnsci#219): these are timing runs, so every step but the
+# control row runs with step.sh --trace-cache persist (the lane-private
+# $W9_ROOT/gp/lane-c<K>/trace-cache/sdk<W9_SDK>-nki<version>/; archive it with
+# the lane's NEFF caches). The control row runs fresh, as correctness runs do.
+#
 # Environment: W9_ROOT [~/w9]  W9_DLAMI [/opt/aws_neuronx_venv_torch_neuronx_2_14_0]
 #   W9_LOCK_HOME [~]  TRNSOLVER_REF  TRNBLAS_REF  TRNSPARSE_REF  GP_ITERS [20]  GP_RANK [1024]
+#   W9_SDK (the Neuron SDK version, e.g. 2.34; required by run on the device)
+#   GP_TRACE_CACHE [persist on the device, fresh for GP_DEVICE=cpu]
 #   GP_DEVICE [neuron]; GP_DEVICE=cpu with GP_N_1e5 / GP_N_2p18 / GP_N_2p20 set small
 #   rehearses the whole orchestration on the host (pytorch backends)
 set -euo pipefail
@@ -62,15 +72,17 @@ GP_RANK=${GP_RANK:-1024}
 GP_DEVICE=${GP_DEVICE:-neuron}
 CPUFLAG=()
 case $GP_DEVICE in
-neuron) ;;
-cpu) CPUFLAG=(--cpu) ;;
+neuron) GP_TRACE_CACHE=${GP_TRACE_CACHE:-persist} ;;
+cpu) CPUFLAG=(--cpu) GP_TRACE_CACHE=${GP_TRACE_CACHE:-fresh} ;;
 *) w9_die "GP_DEVICE must be neuron or cpu" ;;
 esac
+[[ $GP_TRACE_CACHE == persist || $GP_TRACE_CACHE == fresh ]] || w9_die "GP_TRACE_CACHE must be persist or fresh"
+TC=(--trace-cache "$GP_TRACE_CACHE")
 BENCH=$SRC/trnsolver/scripts/bench_gp_precond.py
 GPW=$HERE/gp_w9.py
 
 STEPS=(
-	red-1e5 prep-1e5 conv-1e5-pairwise conv-1e5-ff-loop conv-1e5-ff-dotcols
+	red-1e5 prep-1e5 conv-1e5-pairwise conv-1e5-ff-loop conv-1e5-ff-dotcols conv-1e5-ff-dotcols-tc0
 	red-2p18 prep-2p18 conv-2p18-pairwise conv-2p18-ff-dotcols
 	red-2p20 prep-2p20 conv-2p20-pairwise conv-2p20-ff-dotcols
 )
@@ -202,6 +214,9 @@ n_of() { # tag -> n (GP_N_<tag> overrides, for a GP_DEVICE=cpu rehearsal)
 
 cmd_run() {
 	[[ -n $W9_CORE ]] || w9_die "run needs --core K"
+	if [[ $GP_TRACE_CACHE == persist && -z ${W9_SDK:-} ]]; then
+		w9_die "run needs W9_SDK (the Neuron SDK version, e.g. 2.34) for the persistent trace cache (#219)"
+	fi
 	LANE=$G/lane-c$W9_CORE
 	if ((!W9_DRY)); then
 		[[ -x $PY && -d $SRC/trnsolver ]] || w9_die "run setup first"
@@ -212,13 +227,13 @@ cmd_run() {
 	local tag n it warm v
 	for tag in 1e5 2p18 2p20; do
 		n=$(n_of "$tag")
-		run_step "red-$tag" -- "$PY" -P "$GPW" reductions --n "$n" --R 33 --reps 10 \
+		run_step "red-$tag" "${TC[@]}" -- "$PY" -P "$GPW" reductions --n "$n" --R 33 --reps 10 \
 			--json "$OUT/red-$tag.json" "${CPUFLAG[@]+"${CPUFLAG[@]}"}"
-		run_step "prep-$tag" -- "$PY" -P "$GPW" prep --bench "$BENCH" --n "$n" --L-cache "$CACHE/L_$tag.pt" \
+		run_step "prep-$tag" "${TC[@]}" -- "$PY" -P "$GPW" prep --bench "$BENCH" --n "$n" --L-cache "$CACHE/L_$tag.pt" \
 			--rank "$GP_RANK" --red-json "$OUT/red-$tag.json" --iters "$GP_ITERS" --json "$OUT/prep-$tag.json" \
 			"${CPUFLAG[@]+"${CPUFLAG[@]}"}"
 		local variants=(pairwise ff-dotcols)
-		[[ $tag == 1e5 ]] && variants=(pairwise ff-loop ff-dotcols)
+		[[ $tag == 1e5 ]] && variants=(pairwise ff-loop ff-dotcols ff-dotcols-tc0)
 		local any=0
 		for v in "${variants[@]}"; do want_step "conv-$tag-$v" && any=1; done
 		((any)) || continue
@@ -239,9 +254,10 @@ cmd_run() {
 		fi
 		for v in "${variants[@]}"; do
 			case $v in
-			pairwise) conv_cmd "$n" "$tag" "$it" "$warm" pairwise "$v"; run_step "conv-$tag-$v" -- "${CONV[@]}" ;;
-			ff-loop) conv_cmd "$n" "$tag" "$it" "$warm" ff "$v"; run_step "conv-$tag-$v" --env TRNSOLVER_FF_COLS=loop -- "${CONV[@]}" ;;
-			ff-dotcols) conv_cmd "$n" "$tag" "$it" "$warm" ff "$v"; run_step "conv-$tag-$v" --env TRNSOLVER_FF_COLS=batched -- "${CONV[@]}" ;;
+			pairwise) conv_cmd "$n" "$tag" "$it" "$warm" pairwise "$v"; run_step "conv-$tag-$v" "${TC[@]}" -- "${CONV[@]}" ;;
+			ff-loop) conv_cmd "$n" "$tag" "$it" "$warm" ff "$v"; run_step "conv-$tag-$v" "${TC[@]}" --env TRNSOLVER_FF_COLS=loop -- "${CONV[@]}" ;;
+			ff-dotcols) conv_cmd "$n" "$tag" "$it" "$warm" ff "$v"; run_step "conv-$tag-$v" "${TC[@]}" --env TRNSOLVER_FF_COLS=batched -- "${CONV[@]}" ;;
+			ff-dotcols-tc0) conv_cmd "$n" "$tag" "$it" "$warm" ff "$v"; run_step "conv-$tag-$v" --trace-cache fresh --env TRNSOLVER_FF_COLS=batched -- "${CONV[@]}" ;;
 			esac
 		done
 	done

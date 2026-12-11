@@ -25,6 +25,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -285,9 +286,11 @@ def cmd_summary(a) -> None:
             rows.append(dict(step=step, missing=True))
             continue
         r = conv[-1]
+        ends = re.findall(r"end: rc=(\d+) elapsed=(\d+)s", open(log).read())
         rows.append(
             dict(
                 step=step,
+                step_s=int(ends[-1][1]) if ends else None,
                 n=r["n"],
                 reduction=r["reduction"],
                 variant=step.split("-", 2)[2],
@@ -346,6 +349,14 @@ def cmd_summary(a) -> None:
             same = v["ff-loop"]["sha_X"] == v["ff-dotcols"]["sha_X"]
             line.append(f"sha_X ff-loop == ff-dotcols: {same}")
             verdict[f"{n}:ff_bitwise"] = same
+        if "ff-dotcols" in v and "ff-dotcols-tc0" in v:
+            # The #219 control row: trace cache on vs off must not change a bit.
+            same = v["ff-dotcols"]["sha_X"] == v["ff-dotcols-tc0"]["sha_X"]
+            line.append(f"sha_X trace cache on == off: {same}")
+            line.append(
+                f"step s cached / fresh (cold): {v['ff-dotcols']['step_s']} / {v['ff-dotcols-tc0']['step_s']}"
+            )
+            verdict[f"{n}:trace_cache_bitwise"] = same
         if "ff-dotcols" in v and f"{n}:ff-dotcols" in verdict:
             ok = verdict[f"{n}:ff-dotcols"]["target_met"]
             line.append(f"target <= {TARGET}: {'MET' if ok else 'MISSED'}")

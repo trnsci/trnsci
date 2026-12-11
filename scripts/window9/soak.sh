@@ -22,6 +22,8 @@
 #   - ~/chip.want_x: --on-want-x pause (default) sleeps with no device work
 #     until the flag clears, then carries on; exit leaves at once.
 # A unit that yields to a want_x raised while it queued is retried, not skipped.
+# Every unit traces its kernels anew (--trace-cache fresh): the soak is a
+# correctness run, so it keeps NKI_ENABLE_TRACE_CACHE=0 (trnsci/trnsci#219).
 # The position (cycle, next unit) is kept per lane, so a later `run` resumes
 # where the last one stopped.
 #
@@ -175,7 +177,7 @@ cmd_run() {
 		local lib item run_id rc=0
 		read -r lib item <<< "${units[$idx]}"
 		run_id=$lane_id-$(date -u +%Y%m%dT%H%M%SZ)-$cycle-$idx
-		w9_step "soak-$lib-$item" "$LANE" "$LANE/logs/$run_id.log" --want-x yield -- \
+		w9_step "soak-$lib-$item" "$LANE" "$LANE/logs/$run_id.log" --want-x yield --trace-cache fresh -- \
 			"$PY" -P "$RUNPY" run --lib "$lib" --item "$item" --run-id "$run_id" --cycle "$cycle" \
 			--lane "$lane_id" --core "$W9_CORE" --lnc "$W9_LNC" --jsonl "$JSONL" --src "$SRC" \
 			--work "$LANE/runs/$run_id" --budget-s "$budget" "${keep[@]+"${keep[@]}"}" || rc=$?
@@ -186,7 +188,7 @@ cmd_run() {
 			if ((rc != 0)) && ! grep -qF "\"run\": \"$run_id\"" "$JSONL" 2> /dev/null; then
 				# Ended from outside (timeout 124, kill 137) or crashed before its record.
 				local st=rc$rc
-				((rc == 124 || rc == 137)) && st=timeout
+				((rc == 124 || rc == 137)) && st='timeout'
 				"$PY" -P "$RUNPY" record-failure --lib "$lib" --item "$item" --run-id "$run_id" \
 					--cycle "$cycle" --lane "$lane_id" --core "$W9_CORE" --lnc "$W9_LNC" \
 					--jsonl "$JSONL" --status "$st" --rc "$rc" || true
