@@ -20,6 +20,8 @@ The **deciding number** is the cost ratio of mode a to mode c (and to mode b) at
 
 Trn2 trn2.3xlarge, DLAMI with SDK 2.33.1 (torch-neuronx 2.14.3, neuronx-cc 2.28, nki 0.7.0), LNC=2.
 
+Window 10.5 re-ran this on the SDK 2.34 DLAMI (nki 0.8.0) with the released wheels trnblas 0.17.0, trnsolver 0.26.0 and trntensor 0.27.1, in a private venv layered on the DLAMI venv; its setup is in trnsci#196's window-10.5 comment. Set `SDK` below to the DLAMI's Neuron SDK version: it names the trace-cache directory.
+
 ```bash
 export W=~/scf9; mkdir -p $W && cd $W
 git clone -q https://github.com/trnsci/trnsci    && git -C trnsci checkout -q feat-172-staged-scf
@@ -32,10 +34,16 @@ pip install -q pyscf==2.11.0 pytest
 pip install -q --no-deps -e trnblas -e trntensor -e trnsolver
 cd $W/trnsci
 python -c "import inspect, trnsolver; assert 'transforms' in inspect.signature(trnsolver.density_purification).parameters"
-export S=examples/quantum_chemistry/scf_staged_precision.py C=$W/cache J=$W/scf9.jsonl
-# Timed runs: one logical core, host pinned to 2 vCPUs, as in window 8.
+export S=examples/quantum_chemistry/scf_staged_precision.py C=$W/cache J=$W/scf9.jsonl J0=$W/scf9-tc0.jsonl
+# NKI trace cache for the timed runs (trnsci#219): lane-private, one directory per SDK and NKI version.
+export SDK=2.34
+export TC=$W/trace-cache/sdk$SDK-nki$(python -c 'import importlib.metadata as m; print(m.version("nki"))')
+mkdir -p $TC
+# Timed runs: one logical core, host pinned to 2 vCPUs, as in window 8, with the trace cache on.
 # OpenBLAS is pinned to 1 thread in every SCF run, on the device and on the host (see below).
-export RUN="env NEURON_RT_VISIBLE_CORES=0 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 TRNBLAS_REQUIRE_NKI=1 taskset -c 4,10"
+export RUN="env NEURON_RT_VISIBLE_CORES=0 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 TRNBLAS_REQUIRE_NKI=1 NKI_ENABLE_TRACE_CACHE=1 NKI_TRACE_CACHE_URL=$TC taskset -c 4,10"
+# The control rows (step 10b): the same with the trace cache off, so every kernel is traced anew.
+export RUN0="env NEURON_RT_VISIBLE_CORES=0 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 TRNBLAS_REQUIRE_NKI=1 NKI_ENABLE_TRACE_CACHE=0 taskset -c 4,10"
 # Host-only SCF runs whose energies are compared with device rows (CPU emulation, step 1).
 export CPU="env OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1"
 # Host-only builds and references: every vCPU is fine when the box is otherwise idle.
@@ -49,6 +57,12 @@ export HOST="env OMP_NUM_THREADS=12"
   - Window 9 did not set the variable.
   - `HOST` builds the cached inputs and references once; every later run reads the same files (their sha256 is recorded), so it keeps all vCPUs.
 
+- **The NKI trace cache in `RUN` (trnsci#219).**
+  - On SDK 2.34 (NKI 0.8.0) a fresh process with the cache off re-traces every `gemm_fp64` kernel specialization to get its NEFF-cache key: 420 s of a 460 s fresh alkane20 mode-a run in window 10.5. With the cache on and already filled, the same run took 93 s, with the same energy bit for bit.
+  - `$TC` is lane-private and named for the SDK and NKI version. It carries over to a later window only on the same SDK, NKI version and install path (`$W`), because its keys include the kernels' file paths; a new SDK or NKI version starts an empty directory. Archive it with `$C` and the NEFF cache.
+  - The first process to trace a kernel stores it and pays the full cost, so the compile steps (2 and 8) still measure the cold first run, now with each trace paid once.
+  - Correctness runs keep the cache off: the libraries' conformance and determinism suites and `-m neuron`. Step 1 runs on the host and traces nothing.
+  - `RUN0` is the cache-off control (step 10b). Its rows go to `$J0`, so `--summarize $J` reports only cached rows.
 - `TRNBLAS_REQUIRE_NKI=1` makes a failed `gemm_fp64` kernel raise instead of silently falling back to host fp64.
 - On a device the script prints `trnblas.gemm_fp64 route: kernel`. If it prints `host`, stop: the a/b/c times would not be device times.
 
@@ -76,6 +90,7 @@ The NEFF cache keeps them, so the timed modes later run warm. It records the sec
 | 8 | `timeout 1140 $HOST python $S --system pyscf:alkane20 --cache-dir $C --ref-only`, then **compile:** `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --warmup-only --json $J --step-budget-s 1080` | 2–5 min, then up to 19 min | integrals and host fp64 reference (cached in `$C`), then the alkane20 NEFFs. If the warm-up hits its budget before `ozaki4`, c compiles its remaining levels inside step 10. |
 | 9 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes a --json $J --step-budget-s 1080 -v` | 2–10 min | **the largest planned size** (n_ao 490): mode a alone (CPU: 9 iterations, 594 `gemm_fp64` calls, 180 of them J/K) |
 | 10 | `timeout 1140 $RUN python $S --system pyscf:alkane20 --device neuron --cache-dir $C --modes b c fp32 --json $J --step-budget-s 1080 -v` | 2–8 min | b and c at n_ao 490 |
+| 10b | **trace-cache control** (trnsci#219), once per system run this window: `time timeout 1140 $RUN0 python $S --system pyscf:<system> --device neuron --cache-dir $C --modes <mode> --json $J0 --step-budget-s 1080`, then the same mode with `$RUN` (and `--json $J0`), also under `time` | 1–19 min each | the energy must be bitwise the same with the cache off and on (check below); the cache-off `real` time is the cold first-run cost to report next to the cached one. `<mode>`: c for water, benzene and alkane10 (it visits the most levels; alkane10 cache off took 288 s in window 10.5); b for alkane20 and alkane30 (cache-off c stopped on budget at alkane20). A control that stops on budget gives no bitwise check, only a lower bound on the cold time: record it as that. |
 | 11 | stretch, gated on step 9 (below): `$HOST ... --system pyscf:alkane30 --cache-dir $C --ref-only`; `$RUN ... --warmup-only`; then `$RUN ... --modes a` and `... --modes b c`, each with `--cache-gb 20` | 19 min each | n_ao 730 |
 | 12 | stretch: the same for `pyscf:alkane40`, with `--cache-gb 40` | 19 min each | n_ao 970 |
 | 13 | `python $S --summarize $J` | – | the table to post on trnsci#172 |
@@ -88,7 +103,25 @@ Steps 2–6 are the minimum useful set. Steps 7–10 give the size trend.
   - `--modes b c` with `--warmup-levels fp32` if only `gemm_fp64` fails;
   - `--lo-jk fp64` if only trntensor's fp32 DF kernels fail.
 - **Mode-a energy (step 3).** If it differs from the CPU value by more than 1e-10, record it. `gemm_fp64` is bitwise `reference_gemm`, and the host steps are identical.
-- **Stretch (step 11).** Go only if step 9's mode-a `wall_s` is at most 5 min. Flop scaling gives (730/490)³ = 3.3×, so 5 min becomes 16.5 min.
+- **Stretch (step 11).** Go only if a fresh alkane20 mode-a process (step 9, `$RUN`, the trace cache filled) takes at most 5 min. Flop scaling gives (730/490)³ = 3.3×, so 5 min becomes 16.5 min.
+  - Window 10.5 met it with the trace cache on: 93 s (460 s with it off). **alkane30 is a go for the next window, with `$RUN`** (trnsci#219). Re-check it by running step 9 under `time`.
+  - Its warm-up (the first `$RUN ... --warmup-only`) fills `$TC` for alkane30, so the timed steps after it start from stored traces.
+- **Trace-cache control (step 10b).** For each system, compare the cache-off row with the cache-on row of the same mode:
+
+  ```bash
+  python - $J0 <<'EOF'
+  import json, sys
+  rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+  seen = {}
+  for r in rows:
+      if r.get("converged"):
+          seen.setdefault(tuple(r.get(k) for k in ("system", "xc", "mode", "lo_jk", "switch_dd", "c_factor")), set()).add(float(r["energy"]).hex())
+  for k, v in sorted(seen.items(), key=str):
+      print(k, "bitwise equal" if len(v) == 1 else f"DIFFER: {sorted(v)}")
+  EOF
+  ```
+
+  A difference is a finding: a stored trace changed a result. Record it on trnsci#219 and run the remaining timed steps with `$RUN0`.
 - **Stretch (step 12).** Go only if step 9's `wall_s` is at most 2 min ((970/490)³ = 7.8×) and step 8 built alkane20 in under 3 min. The alkane40 build holds about 35 GB in two copies, and its host fp64 reference is estimated at 4–6 min on 12 threads.
 - **Budget stop.** A mode that stops on `budget` is still a result. Record its per-iteration time with `--history` and the projected iteration count from the CPU table.
 - **Spare time.** Sweep the switch knobs on benzene and alkane20:
@@ -130,11 +163,12 @@ On that basis:
 
 ## What to record on trnsci#172
 
-1. The `--summarize` table: final E err, iterations, levels, wall time and warm wall time, $ per SCF, the a/b and a/c ratios, and `gemm_fp64` call counts. Note whether the NEFF cache was cold.
+1. The `--summarize` table: final E err, iterations, levels, wall time and warm wall time, $ per SCF, the a/b and a/c ratios, and `gemm_fp64` call counts. Note whether the NEFF cache and the trace cache (`$TC`) were cold.
 2. The compile cost per level (the `warmup` rows) and the per-stage split for mode a and the best of b and c: the `stages` field (jk / density / diis / fock / factor / xc), and `gemm` per route and stage.
 3. Device energies against the CPU table: equal for a; for b and c, within 1e-9 of the reference.
 4. Whether `--lo-jk fp64` changes b's fp64-class iteration count on the device as it did on the CPU.
 5. The largest size run, and the projected size for a 19-minute mode-a step.
+6. The trace-cache control (step 10b), per system: bitwise equal or not, and the fresh-process time with the cache off next to the time with it on. The cache-off time is the honest first-run cost.
 
 ## CPU reference results
 
