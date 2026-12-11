@@ -43,9 +43,17 @@ Still open: the `df_mp2_energy` reduce-scatter ([trnblas#116](https://github.com
 
 The `neuron` device doesn't support complex dtypes natively. `torch.fft.irfft` raises "complex dtypes are not supported natively on Neuron", and the rest of `torch.fft` falls back to the CPU at best ([trnfft#82](https://github.com/trnsci/trnfft/issues/82), [trnfft#157](https://github.com/trnsci/trnfft/pull/157#issuecomment-6617354400)). trnfft computes every transform as pairs of real tensors, which is why it is the only FFT on the device and why the [SHT exemplar](exemplars.md#sht) keeps all complex arithmetic off it.
 
-### Complex linear algebra is unsupported
+### Complex linear algebra: supported from SDK 2.34, at fp32 precision
 
-Complex `cholesky`, `eigh`, `svd`, `solve`, `qr` and `lu`, and complex `mv`, `triu` and `tril`, raise on the device. These are loud, and they are the second-largest platform category in the conformance runs ([trnsolver#98](https://github.com/trnsci/trnsolver/issues/98) tracks complex support). One related upstream bug is silent: device matmul ignores PyTorch's lazy conjugate bit, so `A.mH @ B` returns `A.T @ B` ([aws-neuron-sdk#1455](https://github.com/aws-neuron/aws-neuron-sdk/issues/1455)). The [plane-wave exemplar](exemplars.md#plane-wave) starts at the Γ point because there every subspace matrix is real.
+Through SDK 2.33, complex `cholesky`, `eigh`, `svd`, `solve`, `qr` and `lu`, and complex `mv`, `triu` and `tril`, raised on the device. These failures were loud, and they were the second-largest platform category in the conformance runs.
+
+On SDK 2.34, the suite's minimum since [#205](https://github.com/trnsci/trnsci/issues/205), they run. In the window-10.5 device conformance, every former complex case passed except two complex128 eigensolver cases: `eigh_generalized` and the randomized `eigh` ([trnsolver#173](https://github.com/trnsci/trnsolver/issues/173)). The libraries' device-known rules are narrowed to match.
+
+Complex128 still computes at fp32 precision, so complex128 results miss float64 tolerances ([trnblas#130](https://github.com/trnsci/trnblas/issues/130)).
+
+One related upstream bug is silent and still reproduces on 2.34: device matmul ignores PyTorch's lazy conjugate bit, so `A.mH @ B` returns `A.T @ B` ([aws-neuron-sdk#1455](https://github.com/aws-neuron/aws-neuron-sdk/issues/1455)). trntensor resolves conjugate views before `einsum` from 0.27.2.
+
+The [plane-wave exemplar](exemplars.md#plane-wave) starts at the Γ point, where every subspace matrix is real. General k-points need complex self-adjoint subspace solves ([trnsolver#98](https://github.com/trnsci/trnsolver/issues/98)).
 
 ### Other measured limits
 
