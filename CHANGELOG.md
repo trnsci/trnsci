@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
+  the 0.2.7 recipe followed its release.
+
 ## [0.2.8] — 2026-12-11
 
 ### Changed
