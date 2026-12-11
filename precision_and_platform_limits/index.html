@@ -838,10 +838,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#complex-linear-algebra-is-unsupported" class="md-nav__link">
+  <a href="#complex-linear-algebra-supported-from-sdk-234-at-fp32-precision" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complex linear algebra is unsupported
+        Complex linear algebra: supported from SDK 2.34, at fp32 precision
       
     </span>
   </a>
@@ -5596,10 +5596,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#complex-linear-algebra-is-unsupported" class="md-nav__link">
+  <a href="#complex-linear-algebra-supported-from-sdk-234-at-fp32-precision" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complex linear algebra is unsupported
+        Complex linear algebra: supported from SDK 2.34, at fp32 precision
       
     </span>
   </a>
@@ -5730,8 +5730,12 @@
 <p>Still open: the <code>df_mp2_energy</code> reduce-scatter (<a href="https://github.com/trnsci/trnblas/issues/116">trnblas#116</a>) and the trnsparse CG operand (<a href="https://github.com/trnsci/trnsparse/issues/121">trnsparse#121</a>). The narrative, including a published data point that was right only by luck, is in <a href="../blog/trnsci-rows-of-32-mib-partitions-64127-and-the-4-gib-point-that-was-right-by-luck/">rows of 32 MiB</a>.</p>
 <h3 id="torchfft-doesnt-run-on-the-device"><code>torch.fft</code> doesn't run on the device<a class="headerlink" href="#torchfft-doesnt-run-on-the-device" title="Permanent link">&para;</a></h3>
 <p>The <code>neuron</code> device doesn't support complex dtypes natively. <code>torch.fft.irfft</code> raises "complex dtypes are not supported natively on Neuron", and the rest of <code>torch.fft</code> falls back to the CPU at best (<a href="https://github.com/trnsci/trnfft/issues/82">trnfft#82</a>, <a href="https://github.com/trnsci/trnfft/pull/157#issuecomment-6617354400">trnfft#157</a>). trnfft computes every transform as pairs of real tensors, which is why it is the only FFT on the device and why the <a href="../exemplars/#sht">SHT exemplar</a> keeps all complex arithmetic off it.</p>
-<h3 id="complex-linear-algebra-is-unsupported">Complex linear algebra is unsupported<a class="headerlink" href="#complex-linear-algebra-is-unsupported" title="Permanent link">&para;</a></h3>
-<p>Complex <code>cholesky</code>, <code>eigh</code>, <code>svd</code>, <code>solve</code>, <code>qr</code> and <code>lu</code>, and complex <code>mv</code>, <code>triu</code> and <code>tril</code>, raise on the device. These are loud, and they are the second-largest platform category in the conformance runs (<a href="https://github.com/trnsci/trnsolver/issues/98">trnsolver#98</a> tracks complex support). One related upstream bug is silent: device matmul ignores PyTorch's lazy conjugate bit, so <code>A.mH @ B</code> returns <code>A.T @ B</code> (<a href="https://github.com/aws-neuron/aws-neuron-sdk/issues/1455">aws-neuron-sdk#1455</a>). The <a href="../exemplars/#plane-wave">plane-wave exemplar</a> starts at the Γ point because there every subspace matrix is real.</p>
+<h3 id="complex-linear-algebra-supported-from-sdk-234-at-fp32-precision">Complex linear algebra: supported from SDK 2.34, at fp32 precision<a class="headerlink" href="#complex-linear-algebra-supported-from-sdk-234-at-fp32-precision" title="Permanent link">&para;</a></h3>
+<p>Through SDK 2.33, complex <code>cholesky</code>, <code>eigh</code>, <code>svd</code>, <code>solve</code>, <code>qr</code> and <code>lu</code>, and complex <code>mv</code>, <code>triu</code> and <code>tril</code>, raised on the device. These failures were loud, and they were the second-largest platform category in the conformance runs.</p>
+<p>On SDK 2.34, the suite's minimum since <a href="https://github.com/trnsci/trnsci/issues/205">#205</a>, they run. In the window-10.5 device conformance, every former complex case passed except two complex128 eigensolver cases: <code>eigh_generalized</code> and the randomized <code>eigh</code> (<a href="https://github.com/trnsci/trnsolver/issues/173">trnsolver#173</a>). The libraries' device-known rules are narrowed to match.</p>
+<p>Complex128 still computes at fp32 precision, so complex128 results miss float64 tolerances (<a href="https://github.com/trnsci/trnblas/issues/130">trnblas#130</a>).</p>
+<p>One related upstream bug is silent and still reproduces on 2.34: device matmul ignores PyTorch's lazy conjugate bit, so <code>A.mH @ B</code> returns <code>A.T @ B</code> (<a href="https://github.com/aws-neuron/aws-neuron-sdk/issues/1455">aws-neuron-sdk#1455</a>). trntensor resolves conjugate views before <code>einsum</code> from 0.27.2.</p>
+<p>The <a href="../exemplars/#plane-wave">plane-wave exemplar</a> starts at the Γ point, where every subspace matrix is real. General k-points need complex self-adjoint subspace solves (<a href="https://github.com/trnsci/trnsolver/issues/98">trnsolver#98</a>).</p>
 <h3 id="other-measured-limits">Other measured limits<a class="headerlink" href="#other-measured-limits" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Dispatch floor:</strong> about 0.02 ms per aten call; an <code>nki_op</code> call was about 0.10 ms before the suite's cached kernel handles (<a href="https://github.com/aws-neuron/aws-neuron-sdk/issues/1456">aws-neuron-sdk#1456</a>).</li>
