@@ -5641,13 +5641,13 @@
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>trnrand
 </code></pre></div>
 <h2 id="with-neuron-hardware-support">With Neuron hardware support<a class="headerlink" href="#with-neuron-hardware-support" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.33+)</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.34+)</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnrand[torchneuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 
 <span class="c1"># Trn1 / PyTorch-XLA lineage</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnrand[neuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 </code></pre></div>
-<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code>, and <code>nki&gt;=0.6</code>
+<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code>, and <code>nki&gt;=0.8.0</code>
 (torch-neuronx 2.14 requires Python ≥ 3.12). <code>[neuron]</code> is the XLA lineage
 (<code>torch-neuronx&gt;=2.9</code>, <code>nki&gt;=0.3.0</code>). These are only needed on
 Trainium/Inferentia instances. On CPU or GPU, trnrand falls back to
@@ -5671,7 +5671,7 @@ kernels on whichever one is installed:</p>
 <tr>
 <td>TorchNeuron (native)</td>
 <td>Trn2, Trn3</td>
-<td>Neuron SDK 2.33+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
+<td>Neuron SDK 2.34+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
 <td>Each kernel is a PyTorch custom op (<code>torch.ops.trnrand.philox4x32</code>, <code>threefry4x32</code>, ...) registered with <code>torch_neuronx.nki_op</code>; tensors live on <code>device="neuron"</code>. Works in eager mode and inside <code>torch.compile(backend="neuron")</code>.</td>
 </tr>
 <tr>

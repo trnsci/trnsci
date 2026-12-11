@@ -5668,13 +5668,13 @@
 pip<span class="w"> </span>install<span class="w"> </span>trnfft<span class="o">[</span>dev<span class="o">]</span>
 </code></pre></div>
 <p>To build a Neuron environment from scratch, use the extra that matches the instance:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.33+)</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.34+)</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnfft[torchneuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 
 <span class="c1"># Trn1 / PyTorch-XLA lineage</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnfft[neuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 </code></pre></div>
-<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code> and <code>nki&gt;=0.6</code>
+<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code> and <code>nki&gt;=0.8.0</code>
 (torch-neuronx 2.14 requires Python ≥ 3.12). <code>[neuron]</code> is the XLA lineage
 (<code>torch-neuronx&gt;=2.9</code>, <code>nki&gt;=0.3.0</code>).</p>
 <h3 id="two-neuron-pytorch-lineages">Two Neuron PyTorch lineages<a class="headerlink" href="#two-neuron-pytorch-lineages" title="Permanent link">&para;</a></h3>
@@ -5693,7 +5693,7 @@ on whichever one is installed:</p>
 <tr>
 <td>TorchNeuron (native)</td>
 <td>Trn2, Trn3</td>
-<td>Neuron SDK 2.33+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
+<td>Neuron SDK 2.34+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
 <td>Each kernel is a PyTorch custom op (<code>torch.ops.trnfft.complex_gemm</code>, <code>stockham_radix4_stage</code>, ...) registered with <code>torch_neuronx.nki_op</code>; tensors live on <code>device="neuron"</code>. The kernel ops also work inside <code>torch.compile(backend="neuron")</code>. Gradients use <code>torch.library.register_autograd</code>.</td>
 </tr>
 <tr>

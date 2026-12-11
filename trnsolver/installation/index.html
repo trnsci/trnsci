@@ -5685,13 +5685,13 @@
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>trnsolver
 </code></pre></div>
 <h2 id="with-neuron-hardware-support">With Neuron hardware support<a class="headerlink" href="#with-neuron-hardware-support" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.33+)</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Trn2/Trn3 with TorchNeuron (native PyTorch, Neuron SDK 2.34+)</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnsolver[torchneuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 
 <span class="c1"># Trn1 / PyTorch-XLA lineage</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"trnsolver[neuron]"</span><span class="w"> </span>--extra-index-url<span class="w"> </span>https://pip.repos.neuron.amazonaws.com
 </code></pre></div>
-<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code> and <code>nki&gt;=0.6</code>
+<p><code>[torchneuron]</code> pins <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code> and <code>nki&gt;=0.8.0</code>
 (torch-neuronx 2.14 requires Python ≥ 3.12). <code>[neuron]</code> is the XLA lineage.</p>
 <h3 id="two-neuron-pytorch-lineages">Two Neuron PyTorch lineages<a class="headerlink" href="#two-neuron-pytorch-lineages" title="Permanent link">&para;</a></h3>
 <p><code>torch-neuronx</code> ships in two lineages, and trnsolver dispatches its NKI
@@ -5709,7 +5709,7 @@ kernels on whichever one is installed:</p>
 <tr>
 <td>TorchNeuron (native)</td>
 <td>Trn2, Trn3</td>
-<td>Neuron SDK 2.33+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
+<td>Neuron SDK 2.34+, Python ≥ 3.12, <code>torch</code> 2.14, <code>torch-neuronx</code> 2.14.*</td>
 <td>Each kernel is a PyTorch custom op (<code>torch.ops.trnsolver.matvec</code>, <code>rank2_update</code>, <code>matmul</code>, <code>matmul_fp32out</code>, <code>apply_reflectors</code>, <code>jacobi_sweeps</code>, <code>jacobi_block</code>) registered with <code>torch_neuronx.nki_op</code>; tensors live on <code>device="neuron"</code>.</td>
 </tr>
 <tr>
@@ -5796,7 +5796,7 @@ pytest<span class="w"> </span>tests/<span class="w"> </span>-v
 <li>Python &gt;= 3.10</li>
 <li>PyTorch &gt;= 2.1</li>
 <li>NumPy &gt;= 1.24</li>
-<li>Trainium hardware (optional): <code>[torchneuron]</code> — <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code>, <code>nki&gt;=0.6</code>, Python ≥ 3.12; or <code>[neuron]</code> (XLA lineage) — <code>nki&gt;=0.3.0</code>, <code>neuronxcc&gt;=2.24</code>, <code>torch-neuronx&gt;=2.9</code></li>
+<li>Trainium hardware (optional): <code>[torchneuron]</code> — <code>torch&gt;=2.14</code>, <code>torch-neuronx&gt;=2.14</code>, <code>nki&gt;=0.8.0</code>, Python ≥ 3.12; or <code>[neuron]</code> (XLA lineage) — <code>nki&gt;=0.3.0</code>, <code>neuronxcc&gt;=2.24</code>, <code>torch-neuronx&gt;=2.9</code></li>
 </ul>
 <h2 id="hardware-compatibility">Hardware compatibility<a class="headerlink" href="#hardware-compatibility" title="Permanent link">&para;</a></h2>
 <p>The NKI kernels, including the batched Jacobi <code>eigh</code> kernels, are validated on Trn2 (Neuron SDK 2.33, native TorchNeuron; trnsci/trnsci#35); the Householder-QR <code>eigh</code> path was validated on trn1.2xlarge in v0.4.0. Without NKI, or when a kernel path fails (unless <code>TRNSOLVER_REQUIRE_NKI=1</code>), every operation runs its PyTorch path. CPU/PyTorch correctness is preserved across all platforms.</p>
