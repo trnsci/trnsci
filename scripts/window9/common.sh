@@ -5,7 +5,10 @@
 # shellcheck shell=bash
 
 W9_HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-W9_DLAMI=${W9_DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_0}
+# The DLAMI torch-neuronx venv: _2_14_0 on SDK 2.33, _2_14_3_1 on SDK 2.34. Default: the newest present.
+W9_DLAMI=${W9_DLAMI:-$({ ls -d /opt/aws_neuronx_venv_torch_neuronx_2_14* 2> /dev/null || true; } | sort -V | tail -1)}
+W9_DLAMI=${W9_DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_3_1}
+export W9_DLAMI
 # The lock files live in the real home. Captured once here, before any step
 # gives its command a private HOME.
 W9_LOCK_HOME=${W9_LOCK_HOME:-$HOME}

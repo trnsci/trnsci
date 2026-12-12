@@ -47,7 +47,7 @@
 # $W9_ROOT/gp/lane-c<K>/trace-cache/sdk<W9_SDK>-nki<version>/; archive it with
 # the lane's NEFF caches). The control row runs fresh, as correctness runs do.
 #
-# Environment: W9_ROOT [~/w9]  W9_DLAMI [/opt/aws_neuronx_venv_torch_neuronx_2_14_0]
+# Environment: W9_ROOT [~/w9]  W9_DLAMI [the newest /opt/aws_neuronx_venv_torch_neuronx_2_14*]
 #   W9_LOCK_HOME [~]  TRNSOLVER_REF  TRNBLAS_REF  TRNSPARSE_REF  GP_ITERS [20]  GP_RANK [1024]
 #   W9_SDK (the Neuron SDK version, e.g. 2.34; required by run on the device)
 #   GP_TRACE_CACHE [persist on the device, fresh for GP_DEVICE=cpu]

@@ -139,7 +139,9 @@ fi
 WANTX=$LOCK_HOME/chip.want_x
 # neuronx-cc and the neuron tools on PATH for the step (the venvs here have no
 # activate step); commands are absolute paths, so this changes no interpreter.
-DLAMI=${W9_DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_0}
+# _2_14_0 on SDK 2.33, _2_14_3_1 on SDK 2.34; default: the newest present.
+DLAMI=${W9_DLAMI:-$({ ls -d /opt/aws_neuronx_venv_torch_neuronx_2_14* 2> /dev/null || true; } | sort -V | tail -1)}
+DLAMI=${DLAMI:-/opt/aws_neuronx_venv_torch_neuronx_2_14_3_1}
 STEP_PATH=$DLAMI/bin:/opt/aws/neuron/bin:$PATH
 MARK=$LANE/tmp/.guard-yield.$NAME.$$
 # The NKI trace cache (#219): fresh per step for correctness runs, a persistent

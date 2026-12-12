@@ -42,6 +42,13 @@ VERSIONS = {
     "trnsparse": "0.18.0",
     "trntensor": "0.27.0",
 }
+# W9_SOAK_PINS="trnblas=0.18.0,trnfft=0.32.0,..." overrides the pins (soak.sh setup
+# installs the same versions).
+VERSIONS.update(
+    kv.split("=", 1)
+    for kv in os.environ.get("W9_SOAK_PINS", "").split(",")
+    if "=" in kv
+)
 
 CONF = ["--backend", "nki", "--conformance-device", "neuron"]
 PYTEST_COMMON = ["-p", "no:cacheprovider", "-q", "-rA", "-s"]

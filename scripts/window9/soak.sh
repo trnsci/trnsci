@@ -34,8 +34,9 @@
 # Output: $W9_ROOT/soak/results/digests.jsonl (all lanes, one line per unit
 # run, flock-appended); per-unit logs in the lane's logs/.
 #
-# Environment: W9_ROOT [~/w9]  W9_DLAMI [/opt/aws_neuronx_venv_torch_neuronx_2_14_0]
+# Environment: W9_ROOT [~/w9]  W9_DLAMI [the newest /opt/aws_neuronx_venv_torch_neuronx_2_14*]
 #   W9_LOCK_HOME [~]  SOAK_PIP_INDEX (an extra pip --index-url, optional)
+#   W9_SOAK_PINS ("trnblas=0.18.0,trnfft=0.32.0,...": other release pins, optional)
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=common.sh
@@ -47,6 +48,11 @@ JSONL=$RES/digests.jsonl
 RUNPY=$HERE/soak_run.py
 LIBS_ALL="trnblas trnfft trnrand trnsolver trnsparse trntensor"
 declare_versions() {
+	# W9_SOAK_PINS="trnblas=0.18.0,trnfft=0.32.0,..." overrides the pins below.
+	local kv
+	for kv in ${W9_SOAK_PINS//,/ }; do
+		[[ ${kv%%=*} == "$1" ]] && { echo "${kv#*=}"; return 0; }
+	done
 	case $1 in
 	trnblas) echo 0.15.0 ;; trnfft) echo 0.30.0 ;; trnrand) echo 0.15.0 ;;
 	trnsolver) echo 0.24.0 ;; trnsparse) echo 0.18.0 ;; trntensor) echo 0.27.0 ;;
@@ -102,6 +108,8 @@ from importlib import metadata
 venv = sys.argv[1]
 pins = {"trnblas": "0.15.0", "trnfft": "0.30.0", "trnrand": "0.15.0",
         "trnsolver": "0.24.0", "trnsparse": "0.18.0", "trntensor": "0.27.0"}
+import os
+pins.update(kv.split("=", 1) for kv in os.environ.get("W9_SOAK_PINS", "").split(",") if "=" in kv)
 rec, bad = {}, []
 for lib, v in pins.items():
     origin = importlib.util.find_spec(lib).origin
