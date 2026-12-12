@@ -1,0 +1,50 @@
+diff --git a/trnsolver/block.py b/trnsolver/block.py
+index 44aa760..a87e9b3 100644
+--- a/trnsolver/block.py
++++ b/trnsolver/block.py
+@@ -248,7 +248,45 @@ def _ff_norm(u: torch.Tensor, exact: bool = False) -> float:
+     return float(_fp64_module().nrm2(_flat_real(u)))
+ 
+ 
++def _cols_real(X: torch.Tensor) -> torch.Tensor:
++    """(n, R) -> real (n', R) whose column j is ``_flat_real(X[:, j])``:
++    complex column j as interleaved (re, im) pairs, (2n, R)."""
++    if not X.is_complex():
++        return X
++    n, R = X.shape
++    return torch.view_as_real(X.contiguous()).transpose(1, 2).reshape(2 * n, R)
++
++
+ def _ff_cols(X: torch.Tensor, Y: torch.Tensor | None, exact: bool) -> torch.Tensor:
++    """Column-batched ``trnblas.fp64.dot_cols`` / ``nrm2_cols`` (trnblas#145).
++
++    WINDOW-9 BOX-ONLY PATCH (trnsci/trnsci#173, trnblas#142): not committed to
++    trnsolver. Column j is bitwise equal to the per-column loop
++    (``_ff_cols_loop``) by trnblas#145's contract. ``TRNSOLVER_FF_COLS=loop``
++    selects the old per-column loop, for the A/B timing in the same tree.
++    """
++    if os.environ.get("TRNSOLVER_FF_COLS", "batched") == "loop":
++        return _ff_cols_loop(X, Y, exact)
++    if _is_wide(X) or (Y is not None and _is_wide(Y)):
++        return _ff_cols_loop(X, Y, exact)  # float64 data: unchanged
++    fp64 = _fp64_module()
++    Xr = _cols_real(X)
++    if not exact:
++        if Y is None:
++            return fp64.nrm2_cols(Xr).to(dtype=torch.float64)
++        return fp64.dot_cols(Xr, _cols_real(Y)).to(dtype=torch.float64)
++    try:
++        with np.errstate(invalid="ignore", over="ignore"):
++            d = fp64.dot_cols(Xr, Xr if Y is None else _cols_real(Y), accumulate="exact")
++        d = d.to(dtype=torch.float64)
++        return d.sqrt() if Y is None else d
++    except (OverflowError, ValueError):
++        # The loop's per-column fallbacks: nan for inf / nan input, exact_dot
++        # on the float64 data for a product beyond the TwoProd range.
++        return _ff_cols_loop(X, Y, exact)
++
++
++def _ff_cols_loop(X: torch.Tensor, Y: torch.Tensor | None, exact: bool) -> torch.Tensor:
+     """Per-column ``_ff_dot(X[:, j], Y[:, j])`` (or ``_ff_norm(X[:, j])`` for
+     Y None) as a float64 host (R,) tensor. One transposing copy makes the
+     columns contiguous (a copy is exact); then one trnblas reduction per
