@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extras require trnblas>=0.18.1 (2026-12-14): the LNC=2 ozaki device-split
+  partition and tail-width fixes from Trn2 window 11 (trnblas#167, #169,
+  #171; #226). Digits are unchanged; the alkane20 DF-SCF device-split pass
+  drops from 322 ms to 297 ms per iteration's distinct shapes.
 - `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
   the 0.2.7 recipe followed its release.
 
