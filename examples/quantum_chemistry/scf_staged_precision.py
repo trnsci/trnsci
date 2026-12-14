@@ -1133,7 +1133,7 @@ def parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--min-purify-iters", type=int, default=20)
     ap.add_argument(
-        "--switch-dd", type=float, default=1e-5, help="mode b: rms dD to switch"
+        "--switch-dd", type=float, default=1e-6, help="mode b: rms dD to switch"
     )
     ap.add_argument(
         "--lo-jk",
