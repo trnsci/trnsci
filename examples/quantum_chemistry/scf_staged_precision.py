@@ -30,6 +30,7 @@ energy as a cross-check when PySCF builds the system.
 Per iteration (closed shell, D = 2 P, P = L L^T):
 
     J/K      fp32: trntensor.df_coulomb / df_exchange on packed fp32 B
+             (on the device only while an fp32-J/K level runs)
              fp64-class: aux-chunked GEMMs, d = B^T w(P), J = B d,
              Y = L^T B_chunk, K = 2 Y^T Y, each through the level's GEMM
     XC       (--xc) PySCF numint on the host in fp64, the same in every mode
@@ -493,7 +494,8 @@ class DFJK:
     """Density-fitted J and K for D = 2 L L^T (L: n x r), two ways.
 
     - ``fp32``: trntensor.df_coulomb / df_exchange on packed fp32 B resident
-      on the device (the library's NKI kernels there; aten on the CPU).
+      on the device while an fp32-J/K level runs (the library's NKI kernels
+      there; aten on the CPU).
     - a GEMM route ``g`` (fp64-class or host64): aux-chunked products, so
       every product's operands stay under ``chunk_bytes``:
       d = B_c^T w(P), J = sum_c B_c d_c (packed); Y = L^T B_c (r, n w),
@@ -530,6 +532,18 @@ class DFJK:
         if self._B32 is None:
             self._B32 = dev32(self.B, self.device)
         return self._B32
+
+    def release_fp32(self):
+        """Drop the device fp32 copy of B; the next fp32 J/K uploads it again.
+        It is resident only while an fp32-J/K level runs: gemm_fp64's J/K
+        needs the device memory (at n_ao 970 the copy is 8.8 GB of a 24 GB
+        logical core)."""
+        if self._B32 is None:
+            return
+        self._B32 = None
+        if self.device.type != "cpu":
+            with contextlib.suppress(Exception):
+                torch.accelerator.empty_cache()
 
     def _square(self, i: int, q0: int, q1: int) -> torch.Tensor:
         """B_c as (n, n w) with B_c[m, (nu, Q)] = B[pair(m, nu), q0 + Q]."""
@@ -824,9 +838,16 @@ class SCF:
         a short purification and the J/K build. Their first calls compile
         the device kernels (gemm_fp64 per slice count and K, trntensor's DF
         kernels, the eager fp32 purification ops); the NEFF cache keeps them
-        for the timed runs and for later processes. Seconds per level."""
+        for the timed runs and for later processes. Seconds per level.
+
+        The exchange factor has the SCF's shape, (n, nocc) from occ_factor,
+        so the K products' kernel specializations are the ones the modes
+        call. The minao guess's natural-orbital factor has n columns, and
+        above 512 of them trntensor's fp32 df_exchange leaves its NKI route
+        (trntensor#157)."""
         if self.args.guess == "minao" and self.sys.mol is not None:
-            P, L, F, _ = self.initial()
+            P, _, F, _ = self.initial()
+            L = occ_factor(P, self.sys.nocc)
         else:
             P, L = self.guess()
             F, _ = self.fock(P, L, HOST64, lambda name: contextlib.nullcontext())
@@ -836,6 +857,8 @@ class SCF:
                 print(f"  warm-up {name}: skipped, step budget spent", flush=True)
                 continue
             level = parse_level(name)
+            if level.name != "fp32":
+                self.jk.release_fp32()
             t0 = time.perf_counter()
             self.commutator(F, P, level)
             self.density(F, level, self.args.min_purify_iters)
@@ -871,6 +894,8 @@ class SCF:
         hi = HOST64 if mode == "ref" else ozaki_level(8)
         lo = FP32P if a.lo_jk == "fp64" else FP32
         level = {"ref": HOST64, "a": hi, "b": lo, "c": lo, "fp32": lo}[mode]
+        if level.name != "fp32":
+            self.jk.release_fp32()
         etol, gtol = (a.ref_etol, a.ref_gtol) if mode == "ref" else (a.etol, a.gtol)
         max_iter = a.max_iter if mode != "ref" else max(a.max_iter, 100)
         diis = DIIS(a.diis_space)
@@ -932,6 +957,7 @@ class SCF:
                         switch_iter = it
                     level = cand
             if switch_iter == it:
+                self.jk.release_fp32()  # no fp32 J/K after the switch
                 if a.diis_reset:
                     diis.reset()
                 # First fp64-class purification: the fp32 count plus a margin.
@@ -1007,6 +1033,7 @@ class SCF:
                 break
             E = E_new
         wall = time.perf_counter() - t_start
+        self.jk.release_fp32()  # each mode uploads its own (in its first fp32 J/K)
         gemm: dict[str, dict] = defaultdict(dict)
         for (route, tag), (calls, sec) in sorted(self.gemms.stats.items()):
             gemm[route][tag] = {"calls": calls, "s": round(sec, 4)}

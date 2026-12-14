@@ -197,3 +197,67 @@ def test_warmup(tmp_path):
         "h2-lattice:2", "c", extra=["--warmup", "--warmup-levels", "fp32", "ozaki8"]
     )
     assert r.converged
+
+
+def _record_jk(monkeypatch):
+    """Record every J/K call: (route, exchange-factor columns, fp32 B resident)."""
+    calls = []
+    fp32, gemm = scf.DFJK.jk_fp32, scf.DFJK.jk_gemm
+
+    def jk_fp32(self, P, L):
+        calls.append(("fp32", L.shape[1], self._B32 is not None))
+        return fp32(self, P, L)
+
+    def jk_gemm(self, P, L, g):
+        calls.append(("gemm", L.shape[1], self._B32 is not None))
+        return gemm(self, P, L, g)
+
+    monkeypatch.setattr(scf.DFJK, "jk_fp32", jk_fp32)
+    monkeypatch.setattr(scf.DFJK, "jk_gemm", jk_gemm)
+    return calls
+
+
+@needs_154
+def test_warmup_factor_has_the_scf_shape(monkeypatch):
+    """The minao warm-up builds K with the SCF's (n, nocc) factor, not the
+    guess's n-column one, so it compiles the kernels the modes call."""
+    pytest.importorskip("pyscf")
+    calls = _record_jk(monkeypatch)
+    warmup = scf.SCF.warmup
+
+    def warmup_from_here(self, *args, **kw):  # after the reference SCF's calls
+        calls.clear()
+        return warmup(self, *args, **kw)
+
+    monkeypatch.setattr(scf.SCF, "warmup", warmup_from_here)
+    levels = ["fp32", "ozaki8", "ozaki7", "ozaki5"]
+    rows = run(
+        "pyscf:water", "a", "b", "c", extra=["--warmup", "--warmup-levels", *levels]
+    )
+    check_modes(rows)
+    nao, nocc = rows[0].nao, rows[0].nocc
+    # First the guess's host fp64 Fock (setup), exact with the n-column factor.
+    assert calls[0][:2] == ("gemm", nao) and nao > nocc
+    warm, timed = calls[1 : 1 + len(levels)], calls[1 + len(levels) :]
+    assert [route for route, _, _ in warm] == ["fp32", "gemm", "gemm", "gemm"]
+    assert {r for _, r, _ in warm} == {nocc}
+    assert {r for _, r, _ in timed} == {nocc}
+
+
+@needs_154
+def test_fp32_B_released_before_fp64_class_jk(monkeypatch):
+    """The device fp32 copy of B is never resident during a gemm_fp64 J/K:
+    after an fp32 warm-up level, at the start of mode a, and at b's and c's
+    switch. An fp32 J/K after that uploads it again; energies are unchanged."""
+    calls = _record_jk(monkeypatch)
+    rows = run(
+        "h2-lattice:4",
+        "fp32",
+        "a",
+        "b",
+        "c",
+        extra=["--warmup", "--warmup-levels", "fp32", "ozaki8", "fp32", "ozaki5"],
+    )
+    check_modes(rows)
+    assert any(route == "fp32" for route, _, _ in calls)
+    assert not [c for c in calls if c[0] == "gemm" and c[2]]
