@@ -5433,6 +5433,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-09 00:00:00+00:00">December 9, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">suite</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsci-the-device-was-deterministic-the-host-wasnt"><a class="toclink" href="../../trnsci-the-device-was-deterministic-the-host-wasnt/">trnsci: the device was deterministic; the host wasn't</a></h2>
+<p>In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the <a href="../../trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">fp64-reductions post</a> pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 saw a differing <code>sha_X</code> in 20 of 69 fresh processes and traced it to the solve's input <code>y</code>, which the host builds in float64. The first <code>torch.cos</code> call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different <code>y</code>. In all 75 runs that hashed the input, each <code>y</code> led to exactly one solution, and with <code>y</code> pinned, 19 of 19 solves were bitwise. The device side held: 19,388 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsci-the-device-was-deterministic-the-host-wasnt/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
         
           <li class="md-meta__item">

@@ -5433,6 +5433,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-09 00:00:00+00:00">December 9, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="./" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              13 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone"><a class="toclink" href="../../trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone/">trnsolver: SCF without an eigensolver, the density from matrix products alone</a></h2>
+<p>trnsolver 0.26.0 adds <code>density_purification</code>, which builds the SCF density matrix from the Fock and overlap matrices using only matrix products. On one Trn2 logical core, on synthetic SCF-like problems, a density step takes 0.093 s at n = 2048 and 0.231 s at n = 3508. That is 29.9× and 53.5× faster than fp64 <code>eigh</code> on the host's two pinned vCPUs. The density is fp32, with 3.65× and 5.5× the energy error of doing the basis transforms in host fp64. That was the first default, and it was only 2.8× faster than <code>eigh</code>. The design swaps an algorithm that doesn't map to the hardware for one made only of the hardware's native op. This post is for anyone running SCF or DFT on Trainium.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
         
           <li class="md-meta__item">

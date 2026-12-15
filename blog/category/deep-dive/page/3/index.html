@@ -5437,6 +5437,90 @@
             in
             
               <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnfft/" class="md-meta__link">trnfft</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnfft-batch-fusion-and-the-first-fft-result-that-beats-the-cpu"><a class="toclink" href="../../../../trnfft-batch-fusion-and-the-first-fft-result-that-beats-the-cpu/">trnfft: batch fusion, and the first FFT result that beats the CPU</a></h2>
+<p>trnfft's four-step FFT now runs a whole batch in one NKI launch. At N=4096 with 1,024 rows, the device goes from 10.1 ms to 0.93 ms, against 11.0 ms for a 2-thread host CPU. The previous post found the CPU winning every cell and called batch fusion "the next lever". It was, though the time it recovered wasn't launches: it was a DMA transpose repeated on every tile of every GEMM. The CPU still wins at B ≤ 128 and at N=256, so this matters for batched transforms on device-resident data, not for single calls.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnfft-batch-fusion-and-the-first-fft-result-that-beats-the-cpu/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-31 00:00:00+00:00">October 31, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnrand/" class="md-meta__link">trnrand</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnrand-the-2-floor-of-bit-identical-threefry"><a class="toclink" href="../../../../trnrand-the-2-floor-of-bit-identical-threefry/">trnrand: the 2× floor of bit-identical Threefry</a></h2>
+<p>trnrand v0.9.0 takes the full-word Threefry kernel from 5.0 to 2.5 ms at 4M normals on Trn2. It also brings <code>trnrand.normal(4M)</code>, measured end to end to a host tensor, to 5.5–8.1 ms, below CPU <code>randn</code> at 11.5–15.6 ms. Most of that gain came from moving host work off the critical path and from noticing the kernel had been running twice. The part worth writing about is the kernel's floor, which sits at about 2× aten <code>randn</code> for a reason the <a href="https://trnsci.dev/blog/trnrand-rng-is-a-four-engine-workload-if-the-silicon-lets-you-say-so/">four-engine post</a> did not anticipate: on this silicon, GpSimd and the Vector Engine cannot overlap. Anyone planning to spread an integer workload across Trainium's engines and expecting the engine times to overlap should read the profile below first.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnrand-the-2-floor-of-bit-identical-threefry/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-31 00:00:00+00:00">October 31, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
               <a href="../../../trnsolver/" class="md-meta__link">trnsolver</a></li>
         
         
@@ -5762,92 +5846,6 @@ Aten <code>randn</code> is still about 11× faster, and the host CPU still wins 
     
       <nav class="md-post__action">
         <a href="../../../../trnsparse-from-1430-to-3030-on-nki-07/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trntensor/" class="md-meta__link">trntensor</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              10 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-the-mock-all-reduce-meets-four-real-ranks"><a class="toclink" href="../../../../trntensor-the-mock-all-reduce-meets-four-real-ranks/">trntensor: the mock all-reduce meets four real ranks</a></h2>
-<p>trntensor's reduce-parallel einsum now sums its partials with a real multi-rank all-reduce, either <code>torch.distributed</code> or an NKI <code>nki.collectives.all_reduce</code> kernel, across all four logical NeuronCores of one trn2.3xlarge, shipped in <a href="https://github.com/trnsci/trntensor/releases/tag/v0.17.0">trntensor v0.17.0</a> from three stacked PRs, and the first write-up of the four-rank result claimed a bit-exactness it didn't have. Architecturally, the collective is an instruction inside an NKI kernel operating on HBM rather than a library beside the compute, and the rules it enforces (which cores may form a group, which HBM buffer type returns correct values) expose the chip's topology. Anyone planning multi-core contractions on Trainium, or arriving from NCCL, will want those rules before writing a launcher.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trntensor-the-mock-all-reduce-meets-four-real-ranks/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-30 00:00:00+00:00">April 30, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              5 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-the-neuroncore-is-the-unit-of-parallelism"><a class="toclink" href="../../../../trnfft-the-neuroncore-is-the-unit-of-parallelism/">trnfft: the NeuronCore is the unit of parallelism</a></h2>
-<p>v0.20 ships multi-NeuronCore batch-split FFT. B transforms dispatched across C NeuronCores
-gives B/C per core — no shared state, no communication, and on paper linear scaling up to B = C. The
-architecture made this obvious. Getting the dispatch infrastructure right was less so.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trnfft-the-neuroncore-is-the-unit-of-parallelism/">
           Continue reading
         </a>
       </nav>

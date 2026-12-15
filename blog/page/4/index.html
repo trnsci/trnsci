@@ -5423,6 +5423,90 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trnsparse/" class="md-meta__link">trnsparse</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsparse-from-1430-to-3030-on-nki-07"><a class="toclink" href="../../trnsparse-from-1430-to-3030-on-nki-07/">trnsparse: from 14/30 to 30/30 on NKI 0.7</a></h2>
+<p>trnsparse's block-sparse attention and screened-SpMM kernels had run under <code>nki.simulate</code> for six months, then failed 16 of 30 hardware tests the first time they ran on the native <code>neuron</code> device under NKI 0.7.0. The fixes are small: a reciprocal-multiply where a divide used to be, an explicit partition broadcast, and two host-side gather bugs, one of which had been blamed on the simulator since April. The compile fixes say a lot about how the engines want per-row scalars and partition counts expressed. The branch passes 30/30 on Trn2. It shipped in <a href="https://github.com/trnsci/trnsparse/releases/tag/v0.7.0">trnsparse v0.7.0</a> via PR <a href="https://github.com/trnsci/trnsparse/pull/31">trnsci/trnsparse#31</a>, and anyone moving NKI 0.3-era kernels to the native PyTorch path should read it before starting.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsparse-from-1430-to-3030-on-nki-07/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-27 00:00:00+00:00">October 27, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
+              <a href="../../category/trntensor/" class="md-meta__link">trntensor</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              10 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trntensor-the-mock-all-reduce-meets-four-real-ranks"><a class="toclink" href="../../trntensor-the-mock-all-reduce-meets-four-real-ranks/">trntensor: the mock all-reduce meets four real ranks</a></h2>
+<p>trntensor's reduce-parallel einsum now sums its partials with a real multi-rank all-reduce, either <code>torch.distributed</code> or an NKI <code>nki.collectives.all_reduce</code> kernel, across all four logical NeuronCores of one trn2.3xlarge, shipped in <a href="https://github.com/trnsci/trntensor/releases/tag/v0.17.0">trntensor v0.17.0</a> from three stacked PRs, and the first write-up of the four-rank result claimed a bit-exactness it didn't have. Architecturally, the collective is an instruction inside an NKI kernel operating on HBM rather than a library beside the compute, and the rules it enforces (which cores may form a group, which HBM buffer type returns correct values) expose the chip's topology. Anyone planning multi-core contractions on Trainium, or arriving from NCCL, will want those rules before writing a launcher.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trntensor-the-mock-all-reduce-meets-four-real-ranks/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-04-30 00:00:00+00:00">April 30, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5767,97 +5851,6 @@ and produced a "What didn't work" section that was, frankly, humbling.</p>
   </div>
 </article>
       
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-23 00:00:00+00:00">April 23, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              6 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-the-missing-dtype-and-the-80-cliff"><a class="toclink" href="../../trnfft-the-missing-dtype-and-the-80-cliff/">trnfft: the missing dtype and the 80× cliff</a></h2>
-<p>The first working version of trnfft's NKI butterfly kernel passed every correctness test.
-It was also 80× slower than the PyTorch fallback for batched STFT — a regression so large
-the benchmark was assumed to be broken. It wasn't. The kernel was calling NKI once per
-batch row in a Python loop, paying full XLA graph compilation overhead for each row.</p>
-<p>That discovery, and the fix, is what Phase 1 is mostly about.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnfft-the-missing-dtype-and-the-80-cliff/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-04-22 00:00:00+00:00">April 22, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../category/deep-dive/" class="md-meta__link">Deep dive</a>, 
-              <a href="../../category/trnfft/" class="md-meta__link">trnfft</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              6 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnfft-the-fp32-accumulator-you-didnt-know-you-had"><a class="toclink" href="../../trnfft-the-fp32-accumulator-you-didnt-know-you-had/">trnfft: the FP32 accumulator you didn't know you had</a></h2>
-<p>trnfft v0.17 ships two new precision modes — <code>"bf16"</code> and <code>"bf16_refined"</code> — for the
-DFT-GEMM fast path. The headline numbers: 1.4–1.5× faster than FP32 at N=64–256 on trn1,
-with near-FP32 accuracy after one correction step. The mechanism is an architectural
-property of Trainium that was already present in every kernel, just never exploited.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnfft-the-fp32-accumulator-you-didnt-know-you-had/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
       
         
           
@@ -5865,7 +5858,7 @@ property of Trainium that was already present in every kernel, just never exploi
 
 
 <nav class="md-pagination">
-  <a class="md-pagination__link" href="../../">1</a> <a class="md-pagination__link" href="../2/">2</a> <a class="md-pagination__link" href="../3/">3</a> <span class="md-pagination__current">4</span> <a class="md-pagination__link" href="../5/">5</a> <a class="md-pagination__link" href="../6/">6</a>
+  <a class="md-pagination__link" href="../../">1</a> <a class="md-pagination__link" href="../2/">2</a> <a class="md-pagination__link" href="../3/">3</a> <span class="md-pagination__current">4</span> <a class="md-pagination__link" href="../5/">5</a> <a class="md-pagination__link" href="../6/">6</a> <a class="md-pagination__link" href="../7/">7</a>
 </nav>
         
       

@@ -5433,6 +5433,90 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-12-09 00:00:00+00:00">December 9, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="./" class="md-meta__link">Deep dive</a>, 
+              <a href="../suite/" class="md-meta__link">suite</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              12 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsci-the-device-was-deterministic-the-host-wasnt"><a class="toclink" href="../../trnsci-the-device-was-deterministic-the-host-wasnt/">trnsci: the device was deterministic; the host wasn't</a></h2>
+<p>In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different bits, and the <a href="../../trnblas-and-trnsolver-fp64-class-reductions-for-gaussian-process-block-cg-at-nearly-the-pairwise-cost/">fp64-reductions post</a> pointed at DMA contention from another workload on the same chip. That lead was wrong. Window 10 saw a differing <code>sha_X</code> in 20 of 69 fresh processes and traced it to the solve's input <code>y</code>, which the host builds in float64. The first <code>torch.cos</code> call in a process, through MKL at 2 threads, can return different bits, and with no device involved, 8 of 31 fresh processes built a different <code>y</code>. In all 75 runs that hashed the input, each <code>y</code> led to exactly one solution, and with <code>y</code> pinned, 19 of 19 solves were bitwise. The device side held: 19,388 soak units across two windows, and no digest changed. This post is for anyone who validates accelerator code against inputs and references built on the host.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsci-the-device-was-deterministic-the-host-wasnt/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-09 00:00:00+00:00">December 9, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="./" class="md-meta__link">Deep dive</a>, 
+              <a href="../trnsolver/" class="md-meta__link">trnsolver</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              13 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone"><a class="toclink" href="../../trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone/">trnsolver: SCF without an eigensolver, the density from matrix products alone</a></h2>
+<p>trnsolver 0.26.0 adds <code>density_purification</code>, which builds the SCF density matrix from the Fock and overlap matrices using only matrix products. On one Trn2 logical core, on synthetic SCF-like problems, a density step takes 0.093 s at n = 2048 and 0.231 s at n = 3508. That is 29.9× and 53.5× faster than fp64 <code>eigh</code> on the host's two pinned vCPUs. The density is fp32, with 3.65× and 5.5× the energy error of doing the basis transforms in host fp64. That was the first default, and it was only 2.8× faster than <code>eigh</code>. The design swaps an algorithm that doesn't map to the hardware for one made only of the hardware's native op. This post is for anyone running SCF or DFT on Trainium.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../trnsolver-scf-without-an-eigensolver-the-density-from-matrix-products-alone/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-12-06 00:00:00+00:00">December 6, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5757,91 +5841,6 @@
     
       <nav class="md-post__action">
         <a href="../../trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-25 00:00:00+00:00">November 25, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="./" class="md-meta__link">Deep dive</a>, 
-              <a href="../trntensor/" class="md-meta__link">trntensor</a>, 
-              <a href="../trnsparse/" class="md-meta__link">trnsparse</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              14 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trntensor-and-trnsparse-a-mace-force-step-on-trainium-from-14-s-to-40-ms"><a class="toclink" href="../../trntensor-and-trnsparse-a-mace-force-step-on-trainium-from-14-s-to-40-ms/">trntensor and trnsparse: a MACE force step on Trainium, from 14 s to 40 ms</a></h2>
-<p>One energy-plus-forces step of the open MACE-MP-0b2 potential on a 216-atom slab takes <a href="https://github.com/trnsci/trnsci/pull/171#issuecomment-7133104908">14.2 s</a> on a Trn2 logical core when the model runs unmodified, <a href="https://github.com/trnsci/trnsci/issues/178#issuecomment-7139276175">118 ms</a> with its contractions on trntensor kernels and its graph sums on trnsparse kernels, and 39.3 ms once the rest of the model is fused and the edge count padded to a bucket. The kernels looked like the work, but at 118 ms they were a quarter of the step. And the size guard the suite added for safety was wrong: at 4096 atoms the kernel was exact, and the aten fallback it routed to broke. This post is for anyone running machine-learned interatomic potentials who wants to know what Trainium asks of a model, and what it gives back: bitwise-reproducible forces.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trntensor-and-trnsparse-a-mace-force-step-on-trainium-from-14-s-to-40-ms/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-25 00:00:00+00:00">November 25, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="./" class="md-meta__link">Deep dive</a>, 
-              <a href="../suite/" class="md-meta__link">suite</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              12 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnsci-what-trainiums-arithmetic-actually-does"><a class="toclink" href="../../trnsci-what-trainiums-arithmetic-actually-does/">trnsci: what Trainium's arithmetic actually does</a></h2>
-<p>The suite's next precision step, fp64-class sums and dot products on the device, depends on how each NeuronCore engine rounds, and the Neuron documentation doesn't say. So one Trn2 window measured it: VectorE and GpSimd are textbook IEEE fp32, ScalarE has a fused multiply-add the docs don't mention, the fp32 TensorE path isn't correctly rounded, and stochastic rounding is deterministic per process. The same window also produced an accuracy table that mistook the worst corner of a range for the whole range, filed it upstream, and corrected it in public that night. This post is for anyone writing NKI kernels that need more than ML accuracy, and for anyone porting double-word or compensated algorithms to Trainium.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../trnsci-what-trainiums-arithmetic-actually-does/">
           Continue reading
         </a>
       </nav>
