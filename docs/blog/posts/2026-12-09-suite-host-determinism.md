@@ -20,6 +20,13 @@ In window 9, one pairwise Gaussian-process (GP) solve on Trn2 returned different
 
     Device numbers: trn2.3xlarge, public Neuron SDK 2.33.1 (neuronx-cc 2.28.7631, torch-neuronx 2.14.3, NKI 0.7.0), LNC=2, on a chip shared with other workloads except in whole-chip blocks ([window-10 record](https://github.com/trnsci/trnsci/issues/35#issuecomment-7540324802)). The host CPU is an Intel Xeon Platinum 8488C (AVX-512), with torch 2.14.0+cpu using MKL at 2 torch threads.
 
+!!! note "Update, 2026-12-15"
+    The device side kept holding on SDK 2.34:
+    - Window 10.5's soak ran 14,413 units with 0 differing digests, and 59 of 59 keys were bitwise identical from SDK 2.33.1 to 2.34 ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7616204646)).
+    - Window 11's soak ran 16,284 units on the six released wheels, with 0 differing over 61 keys, all unchanged since window 10.5 ([trnsci#195](https://github.com/trnsci/trnsci/pull/195#issuecomment-7729629953)).
+
+    Across four windows, that is 50,085 unit runs. The host-side fixes in the table above (trnsolver#163, #164 and trnsci#210) are still open.
+
 ## The problem
 
 The GP exemplar ([trnsci#109](https://github.com/trnsci/trnsci/issues/109)) solves 33 right-hand sides per call with `cg_block`: the data vector `y` and 32 random-sign probes. The trnsolver bench behind its numbers hashes the solution X as `sha_X`, and the suite compares that hash across runs as a determinism check.
