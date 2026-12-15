@@ -5431,6 +5431,48 @@
     <div class="md-post__meta md-meta">
       <ul class="md-meta__list">
         <li class="md-meta__item">
+          <time datetime="2026-11-28 00:00:00+00:00">November 28, 2026</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="../../" class="md-meta__link">Deep dive</a>, 
+              <a href="../../../trnfft/" class="md-meta__link">trnfft</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              11 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses"><a class="toclink" href="../../../../trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses/">trnfft: an fp64-class FFT from fp32 arithmetic, and where it loses</a></h2>
+<p>trnfft 0.30.0 adds <code>precision="dw"</code>, a complex FFT that gets 47.4–49.9 correct bits on a Trn2 chip whose engines have no fp64. It is a double-word Stockham FFT, one launch, entirely in SBUF on the Vector engine, and it works because that engine's fp32 arithmetic rounds to nearest even, so error-free transformations are exact there. The concession comes first: host fp64 on 6 threads is faster per point, and the kernel wins only for large batches already on the device. This post is for anyone with an fp64 FFT inside a Trainium pipeline who wants to know when the host round trip can go.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="../../../../trnfft-an-fp64-class-fft-from-fp32-arithmetic-and-where-it-loses/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
           <time datetime="2026-11-25 00:00:00+00:00">November 25, 2026</time></li>
         
           <li class="md-meta__item">
@@ -5799,48 +5841,6 @@
     
       <nav class="md-post__action">
         <a href="../../../../trnfft-spherical-harmonic-transforms-and-how-close-plain-pytorch-gets-on-trainium/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-10-31 00:00:00+00:00">October 31, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="../../" class="md-meta__link">Deep dive</a>, 
-              <a href="../../../trnblas/" class="md-meta__link">trnblas</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              13 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="trnblas-the-92-that-was-18-and-the-df-mp2-win-that-holds-up"><a class="toclink" href="../../../../trnblas-the-92-that-was-18-and-the-df-mp2-win-that-holds-up/">trnblas: the 92× that was 1.8×, and the DF-MP2 win that holds up</a></h2>
-<p>trnblas published a 92× speedup for its fused pair-energy kernel on Trn2, and it was wrong: the aten baseline had slowed because device memory was filling up, and against a fair baseline the kernel is 1.8× faster. What survives is narrower and more useful. GEMM routes to aten, a fused kernel keeps the energy step where it avoids work aten can't, and the metric Cholesky moves to the host, which makes density-fitted MP2 1.1–1.8× faster than aten on the molecules where the device beats the CPU at all. The post is for anyone benchmarking TorchNeuron eager code, and for chemists deciding which DF-MP2 stages belong on Trainium.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="../../../../trnblas-the-92-that-was-18-and-the-df-mp2-win-that-holds-up/">
           Continue reading
         </a>
       </nav>
