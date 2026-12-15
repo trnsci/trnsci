@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Extras require trnblas>=0.19.0 (2026-12-15). It includes 0.18.1's LNC=2
+- Extras require trnblas>=0.19.1 (2026-12-15). It includes 0.18.1's LNC=2
   ozaki device-split fixes (trnblas#167, #169, #171) and adds 0.19.0's
   placement of `gemm_fp64` matrix-vector products on the host (trnblas#175).
   On Trn2 in window 11 (#226), the #196 DF-SCF exemplar's mode a runs 1.62x
   faster at alkane20, 2.00x at alkane30 and 2.65x at alkane40, against
   trnblas 0.18.1. Iterations are unchanged and |ΔE| is at most 6.5e-11 Ha.
+  0.19.1 adds two `gemm_fp64` device-path changes, with bits unchanged.
+  The combine downloads only the live result rows (trnblas#179). Small-K
+  products launch on views, with fewer, wider launches (trnblas#180).
+  Together they take the DF-SCF Y + K calls per iteration from 1.595 to
+  1.348 s at alkane20 and from 11.538 to 9.879 s at alkane40.
 - `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
   the 0.2.7 recipe followed its release.
 
