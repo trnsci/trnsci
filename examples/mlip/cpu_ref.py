@@ -69,6 +69,46 @@ class Reference:
     cached: bool = False  # loaded from MLIP_REF_CACHE, not measured in this process
 
 
+_WARMED_THREADS: set[int] = set()
+
+
+def warm_host_math() -> None:
+    """Call the host elementwise ops and one sgemm once, at the current thread
+    count, before the first reference of the process (trnsci/trnsci#218).
+
+    On the Trn2 host (Xeon 8488C, AVX-512, torch 2.14.0+cpu), the first MACE
+    forward of a fresh process at 2 threads sometimes differs from every later
+    one. It happened in 11 of 142 processes, about -1 eV and 7.6e-4 in the
+    forces at 1728 atoms. The first module output that differs is
+    ``BesselBasis`` (sin, div), and the second forward in the same process is
+    always right. After this warm-up it happened in 0 of 72 processes, and in
+    0 of 68 after a small reference was run first. The cost is ~0.1 s. Only
+    torch's global RNG is left alone: the inputs come from a local generator.
+    """
+    t = torch.get_num_threads()
+    if t in _WARMED_THREADS:
+        return
+    g = torch.Generator().manual_seed(0)
+    x = torch.linspace(-6.0, 6.0, 1 << 21)
+    xp = torch.linspace(1e-3, 6.0, 1 << 21)
+    for f in (
+        torch.sin,
+        torch.cos,
+        torch.exp,
+        torch.tanh,
+        torch.sigmoid,
+        torch.nn.functional.silu,
+        torch.erf,
+    ):
+        f(x)
+    for f in (torch.log, torch.sqrt, torch.rsqrt, torch.reciprocal):
+        f(xp)
+    torch.pow(x, 3)
+    torch.sin(3.0 * xp) / xp
+    torch.randn(4096, 256, generator=g) @ torch.randn(256, 512, generator=g)
+    _WARMED_THREADS.add(t)
+
+
 def _model_fingerprint(model_cpu) -> str:
     fp = getattr(model_cpu, "_mlip_ref_fingerprint", None)
     if fp is None:
@@ -238,6 +278,7 @@ def cpu_reference(
                     )
             b = ms.atoms_to_batch(atoms, model_cpu)
             b["positions"] = b["positions"].detach().clone()
+            warm_host_math()  # trnsci/trnsci#218: the first forward of a process can differ
             t0 = time.perf_counter()
             out = model_cpu(
                 b, compute_force=True, compute_stress=stress, training=False

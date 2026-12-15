@@ -9,8 +9,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `conda-recipes/trnsci` pins trnsci 0.2.6 (sdist sha256 from PyPI), as
-  the 0.2.5 recipe followed its release.
+- `conda-recipes/trnsci` pins trnsci 0.2.9 (sdist sha256 from PyPI), as the
+  0.2.8 recipe followed its release.
+
+## [0.2.9] — 2026-12-15
+
+### Changed
+
+- Extras require trnblas>=0.19.1 (2026-12-15). It includes 0.18.1's LNC=2
+  ozaki device-split fixes (trnblas#167, #169, #171) and adds 0.19.0's
+  placement of `gemm_fp64` matrix-vector products on the host (trnblas#175).
+  On Trn2 in window 11 (#226), the #196 DF-SCF exemplar's mode a runs 1.62x
+  faster at alkane20, 2.00x at alkane30 and 2.65x at alkane40, against
+  trnblas 0.18.1. Iterations are unchanged and |ΔE| is at most 6.5e-11 Ha.
+  0.19.1 adds two `gemm_fp64` device-path changes, with bits unchanged.
+  The combine downloads only the live result rows (trnblas#179). Small-K
+  products launch on views, with fewer, wider launches (trnblas#180).
+  Together they take the DF-SCF Y + K calls per iteration from 1.595 to
+  1.348 s at alkane20 and from 11.538 to 9.879 s at alkane40.
+- `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
+  the 0.2.7 recipe followed its release.
+- `conda-recipes/trnblas` builds trnblas 0.19.1 (sdist sha256 from PyPI), and
+  the trnsci recipe's run minimum is trnblas >=0.19.1, matching `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe trnblas
+  0.19.1 and its window-11 validation (#226). The other five validation rows
+  name the `nki>=0.8.0` floor releases (trnfft 0.32.0, trnrand 0.16.0,
+  trnsolver 0.27.0, trnsparse 0.19.0, trntensor 0.28.0), which window 11's
+  determinism soak ran on the device with 0 DIFFERS over 61 keys (#195).
+- The `[torchneuron]` extra requires `nki>=0.8.0` (Neuron SDK 2.34), matching
+  every library's own `[torchneuron]` extra since 2026-12-11; it had `nki>=0.6`.
+
+## [0.2.8] — 2026-12-11
+
+### Changed
+
+- Extras require the 2026-12-11 releases: trnblas>=0.18.0, trnfft>=0.32.0,
+  trnrand>=0.16.0, trnsolver>=0.27.0, trnsparse>=0.19.0 and trntensor>=0.28.0.
+  Each library's `[torchneuron]` extra now requires `nki>=0.8.0` (Neuron SDK
+  2.34), validated on Trn2 in window 10.5
+  ([#205](https://github.com/trnsci/trnsci/issues/205)). SDK 2.33 is no longer
+  supported on the native path; the `[neuron]` (PyTorch/XLA, Trn1) extras are
+  unchanged. These releases change packaging, CI and docs only.
+- `conda-recipes`: the six library recipes pin the new releases (sdist sha256
+  from PyPI); the trnsci recipe's run minimums match `[all]`. The trnsci recipe
+  itself pins trnsci 0.2.7 (sdist sha256 from PyPI), as the 0.2.6 recipe
+  followed its release, and moves to 0.2.8 after this sdist is published.
+- docs: roadmap versions; a validation-status note on the floor releases.
+
+## [0.2.7] — 2026-12-11
+
+### Changed
+
+- `[all]`, `[solver]` and `[tensor]` extras: trnsolver>=0.26.1 and
+  trntensor>=0.27.2, the window-10.5 releases (SDK 2.34 / NKI 0.8.0,
+  [#205](https://github.com/trnsci/trnsci/issues/205)). trnsolver 0.26.1 fixes
+  `gmres_ir` with float64 input on SDK 2.34; trntensor 0.27.2 resolves
+  lazy-conj operands before `einsum` on the device.
+- `conda-recipes`: the trnsolver and trntensor recipes pin the new releases
+  (sdist sha256 from PyPI); the trnsci recipe's run minimums match `[all]`.
+  The trnsci recipe itself pins trnsci 0.2.6 (sdist sha256 from PyPI), as the
+  0.2.5 recipe followed its release, and moves to 0.2.7 after this sdist is
+  published.
+- docs: validation-status and roadmap rows for trnsolver 0.26.1 and
+  trntensor 0.27.2 (window 10.5).
+
+### Fixed
+
+- `examples/mlip`: warm the host math ops before a process's first CPU
+  reference, so the fp32 reference is no longer intermittently wrong by
+  about −1 eV in a fresh process
+  ([#218](https://github.com/trnsci/trnsci/issues/218),
+  [#220](https://github.com/trnsci/trnsci/pull/220)).
 
 ## [0.2.6] — 2026-12-09
 
