@@ -11,7 +11,7 @@ In the fp64-class iterations of trnsci's DF-SCF exemplar, `trnblas.gemm_fp64` to
 <!-- more -->
 
 !!! note "Code status"
-    The LNC=2 split fixes are released in [trnblas 0.18.1](https://github.com/trnsci/trnblas/releases/tag/v0.18.1) ([#167](https://github.com/trnsci/trnblas/pull/167), [#169](https://github.com/trnsci/trnblas/pull/169), [#171](https://github.com/trnsci/trnblas/pull/171)), the host placement of matrix-vector products in [trnblas 0.19.0](https://github.com/trnsci/trnblas/releases/tag/v0.19.0) ([#175](https://github.com/trnsci/trnblas/pull/175)), and the live-row download and launches on views in [trnblas 0.19.1](https://github.com/trnsci/trnblas/releases/tag/v0.19.1) ([#179](https://github.com/trnsci/trnblas/pull/179), [#180](https://github.com/trnsci/trnblas/pull/180)). The rolled split loops ([#163](https://github.com/trnsci/trnblas/pull/163)) are an open PR, held for rework as an opt-in. Hardware: a trn2.3xlarge on public Neuron SDK 2.34 (neuronx-cc 2.29.16866, torch-neuronx 2.14.3.1.4, NKI 0.8.0), eager, one logical core at LNC=2, the host pinned to 2 vCPUs. The chip was shared with other workloads, except for the LNC=1 digest runs and the #163 gate, which had the whole chip. Per-call rows use synthetic operands in the exemplar's layouts; SCF rows, real integrals. Window summary: [trnsci#226](https://github.com/trnsci/trnsci/issues/226#issuecomment-7729774369).
+    The LNC=2 split fixes are released in [trnblas 0.18.1](https://github.com/trnsci/trnblas/releases/tag/v0.18.1) ([#167](https://github.com/trnsci/trnblas/pull/167), [#169](https://github.com/trnsci/trnblas/pull/169), [#171](https://github.com/trnsci/trnblas/pull/171)), the host placement of matrix-vector products in [trnblas 0.19.0](https://github.com/trnsci/trnblas/releases/tag/v0.19.0) ([#175](https://github.com/trnsci/trnblas/pull/175)), and the live-row download and launches on views in [trnblas 0.19.1](https://github.com/trnsci/trnblas/releases/tag/v0.19.1) ([#179](https://github.com/trnsci/trnblas/pull/179), [#180](https://github.com/trnsci/trnblas/pull/180)). Hardware: a trn2.3xlarge on public Neuron SDK 2.34 (neuronx-cc 2.29.16866, torch-neuronx 2.14.3.1.4, NKI 0.8.0), eager, one logical core at LNC=2, the host pinned to 2 vCPUs. The chip was shared with other workloads, except for the LNC=1 digest runs and the #163 gate, which had the whole chip. Per-call rows use synthetic operands in the exemplar's layouts; SCF rows, real integrals. Window summary: [trnsci#226](https://github.com/trnsci/trnsci/issues/226#issuecomment-7729774369).
 
 ## The problem
 
@@ -26,9 +26,9 @@ With trnblas 0.18.1, an ozaki8 iteration took 3.98, 15.50 and 47.51 s, and `gemm
 | Y | `Lt sq` | (81, 490, 254800) | (161, 970, 128040) | same |
 | K | `Ym^T Ym` | (490, 42120, 490) | (970, 21252, 970) | same |
 
-The window had already fixed the split once. With one full 512-column tile and a tail, both LNC=2 programs computed every tile, so alkane20's largest split operand took 129.6 ms at LNC=2 and 129.3 ms at LNC=1. Two bitwise fixes made that split 3.08× faster and a third sped up the per-row split 1.45×. The SCF iteration got only 5–10% faster.
+Earlier in the same window, two bitwise fixes to the LNC=2 split made alkane20's largest split operand 3.08× faster, and a third sped up the row split 1.45×, yet the SCF iteration got only 5–10% faster.
 
-The cuBLAS-shaped reading is a matmul problem. Ozaki I at k = 8 runs k(k+1)/2 = 36 bf16 GEMMs per product, so the levers are fewer GEMMs, as in Ozaki scheme II ([trnblas#132](https://github.com/trnsci/trnblas/issues/132)), or faster ones, and the plan for `scheme="auto"` ([#138](https://github.com/trnsci/trnblas/issues/138)) counted GEMMs. [trnblas#173](https://github.com/trnsci/trnblas/issues/173) profiled the calls before changing any code.
+The cuBLAS-shaped reading is a matmul problem. Ozaki I at k = 8 runs 36 bf16 GEMMs per product, so the levers are fewer GEMMs, as in Ozaki scheme II ([trnblas#132](https://github.com/trnsci/trnblas/issues/132)), or faster ones; the plan for `scheme="auto"` ([#138](https://github.com/trnsci/trnblas/issues/138)) counted GEMMs. [trnblas#173](https://github.com/trnsci/trnblas/issues/173) profiled the calls before changing any code.
 
 ## What the architecture suggests
 
@@ -56,12 +56,12 @@ flowchart LR
 
 ## The approach
 
-The profile timed every upload, launch, split, combine and download with a device sync on each side, and captured each kernel's NEFF with `neuron-explorer` for per-engine active time, DMA counts and PSUM groups. The isolated calls cover 86–88% of the J/K `gemm_fp64` time inside the SCF. Four findings, each on a different engine:
+The profile timed every upload, launch, split, combine and download between device syncs, and captured each kernel with `neuron-explorer` for per-engine active time, DMA counts and PSUM groups. The isolated calls cover 86–88% of the J/K `gemm_fp64` time inside the SCF. Four findings, each on a different engine:
 
 - **The split is VectorE-bound.** The split kernels keep VectorE 98% busy at most shapes, at about 130 instructions per 128 × 512 tile, while ScalarE is about 10% busy and GpSimd 12%. Upload plus split is 53% of the time at alkane20 and 45% at alkane40.
 - **Where the products matter, GpSimd bounds them.** The slice-pair kernel loads each pair's digit tiles separately for every K tile: 72 software DMAs per K tile, each issued by GpSimd at about 775 ns. GpSimd is 99% active, HBM reads are 5–11× the unique digit bytes, and TensorE is 16–68% active. PSUM drain bounds nothing.
 - **The two matrix-vector calls are 47% and 70% of the time.** The kernel pads the single row to 128, so at most 1/128 of TensorE's work is useful, and each call uploads and splits a 500 MB chunk of the DF tensor.
-- **The download and launches carry padding.** The combine downloads Rp + 128 rows of words to deliver M: 81 of 256 rows for alkane20's Y, and 246 MB for J's one result row. Y makes 249 launches, each about 0.1 ms outside the device.
+- **The download and launches carry padding.** The combine downloads Rp + 128 rows of words to deliver M (81 of 256 rows for alkane20's Y), and Y makes 249 launches, each about 0.1 ms outside the device.
 
 The profile also bounded the GPU-shaped fix: Ozaki II's kernel, at its measured 0.55× of Ozaki I's time, would save at most 10% at alkane20 and 14% at alkane40, almost all on the matrix-vector calls.
 
@@ -142,7 +142,7 @@ That is the [address-rotation post's](2026-12-06-trnblas-address-rotation.md) me
 
 **Estimates that ran high.** Both 0.19.1 changes saved 65–78% of their estimates (table below); the placement's held.
 
-**Below the gate.** Part (b) of [#170](https://github.com/trnsci/trnblas/issues/170#issuecomment-7701517091), a row split of the column-exponent kernel, would save at most 1.2% of the alkane20 split pass, under a 2% gate. Closed.
+**Below the gate.** A row split of the column-exponent kernel ([#170](https://github.com/trnsci/trnblas/issues/170#issuecomment-7701517091) part b) would save at most 1.2% of the alkane20 split pass, under a 2% gate. Closed.
 
 **A loose end.** The alkane20 K kernel spent 88% of its span under `throttle_activity_1` (TensorE utilization limit 0.5), unexplained.
 
@@ -151,7 +151,7 @@ That is the [address-rotation post's](2026-12-06-trnblas-address-rotation.md) me
 **Asks for AWS Neuron:**
 
 - [aws-neuron-sdk#1510](https://github.com/aws-neuron/aws-neuron-sdk/issues/1510): derive the NEFF-cache key without a full trace and allocation pass in every fresh process, the cost #163 was written to avoid.
-- A rolled loop that keeps SBUF buffers rotating across trips, or a partial unroll that `nki.simulate` runs. In NKI 0.8.0, `nl.fori_loop`'s `unroll` is a bool, and `nki.experimental.fori_loop(unroll=k)` unrolls in a compiler pass the simulator skips, so its digits can't be checked off the device.
+- A rolled loop that keeps SBUF buffers rotating, or a partial unroll that `nki.simulate` runs. In NKI 0.8.0, `nl.fori_loop`'s `unroll` is a bool, and `nki.experimental.fori_loop(unroll=k)` unrolls in a compiler pass the simulator skips.
 
 ## Numbers
 
@@ -236,8 +236,8 @@ The 8192 and 32768 rows are from an earlier runner, whose 0.19.0 row was 280.8 m
 - [trnblas#163](https://github.com/trnsci/trnblas/pull/163) needs rework that keeps input buffers rotating and casts on ScalarE before any re-gate. [#164](https://github.com/trnsci/trnblas/issues/164), rolling the GEMM kernel's loops, stays gated on [#165](https://github.com/trnsci/trnblas/issues/165).
 - [trnblas#138](https://github.com/trnsci/trnblas/issues/138): `scheme="auto"` needs split, transfer and launch terms, not a GEMM count.
 - [trnsci#196](https://github.com/trnsci/trnsci/pull/196): the SCF hasn't run on 0.19.1, and each iteration still uploads and splits the constant DF tensors, which #173 left as exemplar or API work.
-- Trackers: trnblas [Phase 3](https://github.com/trnsci/trnblas/milestone/14), the suite's [Phase 3 milestone](https://github.com/trnsci/trnsci/milestone/3), the [architecture-native epic](https://github.com/trnsci/trnsci/issues/176), the [roadmap](https://trnsci.dev/roadmap/), the [suite tracker](https://github.com/trnsci/trnsci/issues/1) and [trnsci.dev](https://trnsci.dev).
+- Trackers: trnblas [Phase 3](https://github.com/trnsci/trnblas/milestone/14), the suite's [Phase 3](https://github.com/trnsci/trnsci/milestone/3), the [architecture-native epic](https://github.com/trnsci/trnsci/issues/176) and the [roadmap](https://trnsci.dev/roadmap/).
 
 ## Takeaway
 
-On Trainium, an emulated-precision GEMM is data movement and engine balance, and the arithmetic is the cheap part. Inside an SCF, the 36 slice-pair products took 21–30% of `gemm_fp64`'s time, and even they were bound by GpSimd issuing loads, not by TensorE. The host link, the VectorE split, the padded download and the launch count took the rest. The fixes that paid were placement and fewer bytes: a matrix-vector product stays where its matrix lives, and only live rows come back. Profile the engines before counting GEMMs.
+On Trainium, an emulated-precision GEMM is data movement and engine balance, and the arithmetic is the cheap part. The fixes that paid were placement and fewer bytes: a matrix-vector product stays where its matrix lives, and only live rows come back. Profile the engines before counting GEMMs.
