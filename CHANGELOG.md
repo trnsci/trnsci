@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-12-15
+
 ### Changed
 
 - Extras require trnblas>=0.19.1 (2026-12-15). It includes 0.18.1's LNC=2
@@ -22,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.348 s at alkane20 and from 11.538 to 9.879 s at alkane40.
 - `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
   the 0.2.7 recipe followed its release.
+- `conda-recipes/trnblas` builds trnblas 0.19.1 (sdist sha256 from PyPI), and
+  the trnsci recipe's run minimum is trnblas >=0.19.1, matching `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe trnblas
+  0.19.1 and its window-11 validation (#226). The other five validation rows
+  name the `nki>=0.8.0` floor releases (trnfft 0.32.0, trnrand 0.16.0,
+  trnsolver 0.27.0, trnsparse 0.19.0, trntensor 0.28.0), which window 11's
+  determinism soak ran on the device with 0 DIFFERS over 61 keys (#195).
+- The `[torchneuron]` extra requires `nki>=0.8.0` (Neuron SDK 2.34), matching
+  every library's own `[torchneuron]` extra since 2026-12-11; it had `nki>=0.6`.
 
 ## [0.2.8] — 2026-12-11
 
