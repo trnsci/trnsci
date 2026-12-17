@@ -261,3 +261,31 @@ def test_fp32_B_released_before_fp64_class_jk(monkeypatch):
     check_modes(rows)
     assert any(route == "fp32" for route, _, _ in calls)
     assert not [c for c in calls if c[0] == "gemm" and c[2]]
+
+
+@needs_154
+def test_device_transforms_stage(tmp_path, monkeypatch):
+    """--transforms device: the fp32 SP2 stage's X^T F X and X P' X^T in fp32
+    (trnsolver's default for a device F). The fp64-class modes still land on
+    the reference, and the JSON row and the summary say which transforms ran."""
+    seen = []
+    purify = trnsolver.density_purification
+
+    def spy(*a, **k):
+        seen.append(k.get("transforms"))
+        return purify(*a, **k)
+
+    monkeypatch.setattr(trnsolver, "density_purification", spy)
+    out = tmp_path / "rows.jsonl"
+    rows = run(
+        "h2-lattice:4",
+        "a",
+        "b",
+        "c",
+        extra=["--transforms", "device", "--json", str(out)],
+    )
+    check_modes(rows)
+    assert "device" in seen and "host64" not in seen
+    lines = [json.loads(line) for line in out.read_text().splitlines()]
+    assert {row["transforms"] for row in lines} == {"device"}
+    assert "fp32, device transforms" in scf.summarize([str(out)])
