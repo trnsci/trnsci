@@ -5192,6 +5192,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#column-groups-above-512-orbitals-window-12-158" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column groups above 512 orbitals (window 12, #158)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#current-limitations_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5924,6 +5935,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#column-groups-above-512-orbitals-window-12-158" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column groups above 512 orbitals (window 12, #158)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#current-limitations_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6512,12 +6534,38 @@ Packing pays only when the integrals already arrive packed.</p>
     pairs gave 44 tiles for 4686 rows; chunks of 256 in pairs, with the
     78-wide last chunk in the last group, give the minimum, 37. Where a
     divisor already reaches the minimum (n_ao = 250 and 490) it is kept.</li>
-<li><code>"auto"</code> uses the kernels for device-resident <code>B</code> with <code>nocc ≤ 512</code>
-    once <code>nocc·nbasis²·naux</code> reaches 1e7 multiply-adds.
-    <code>TRNTENSOR_DF_EXCHANGE=auto|trn2|aten</code> overrides the choice.</li>
-<li><strong>Otherwise (CPU, small problems)</strong>: aten on <code>B</code>'s device. Blocks of rows
-  of the square are gathered (1 GiB at a time), half-transformed with one
-  einsum into <code>(ν, i, P)</code> order, and <code>K</code> is one GEMM.</li>
+<li>One launch takes at most 512 orbitals (one PSUM bank of <code>X</code> per aux
+    tile in the half transform). A wider <code>C_occ</code> runs the launch pair once
+    per column group of at most 512 even orbitals, and every group adds into
+    the same running partial Ks (#157). For example, 730 columns run as
+    2 groups of 366. Each group gathers <code>B</code> again.</li>
+<li><code>"auto"</code> uses the kernels for device-resident <code>B</code> once
+    <code>nocc·nbasis²·naux</code> reaches 1e7 multiply-adds, in column groups above
+    512 orbitals (#158). <code>TRNTENSOR_DF_EXCHANGE=auto|trn2|aten</code> overrides
+    the choice; <code>aten</code> is the opt-out.</li>
+<li>Under <code>TRNTENSOR_REQUIRE_NKI=1</code>, a call that <code>"auto"</code> would give the
+    kernels but that a limit sends to aten (no tiling fits) warns once per
+    shape. It does not raise, because no kernel failed and the aten route
+    computes the same K.</li>
+<li><strong>Otherwise (CPU, small problems)</strong>:
+  aten on <code>B</code>'s device, blocked over the aux index (#157). The block width
+  <code>w</code> keeps the block's gathered square (<code>nbasis²·w</code>) and its <code>X</code> block
+  (<code>nbasis·nocc·w</code>) within 1 GiB each. Per block, the gathered square is
+  half-transformed with one einsum into <code>(ν, i, P)</code> order, and one GEMM
+  <code>X_b X_bᵀ</code> is added to <code>K</code>.</li>
+<li>The working set is one block plus <code>K</code>, at any naux and nocc. Before
+    #157 the <code>X</code> blocks were concatenated into the full
+    <code>nbasis·nocc·naux</code> <code>X</code>. At nbasis 730 / naux 3526 with 730 columns,
+    that <code>X</code> was 7.5 GB, and the call ran a 24 GB logical core out of HBM.
+    The same shape now runs as 8 blocks of 441 aux columns, each about
+    0.9 GB.</li>
+<li>The blocks are fixed by the shapes and added in order, so the result
+    is deterministic.</li>
+<li>When one block covers naux (up to about 1 GiB of gathered square), the
+    operations are those of the former single GEMM, bit for bit.</li>
+<li>Blocking shortens each fp32 sum from <code>nocc·naux</code> terms to <code>nocc·w</code>,
+    plus one add per block. The a-priori error bound is no looser than the
+    single GEMM's.</li>
 </ul>
 <h3 id="measured-on-trn2">Measured on Trn2<a class="headerlink" href="#measured-on-trn2" title="Permanent link">&para;</a></h3>
 <p>PySCF cc-pVDZ / cc-pvdz-jkfit integrals, fp32, warm medians, device-resident
@@ -6648,9 +6696,87 @@ max |K| against float64.</p>
 <li>Without the <code>Xt[P, g, i, v]</code> store layout (ν innermost, 64-byte DMA
   writes) the same call took 488 ms.</li>
 </ul>
+<h3 id="column-groups-above-512-orbitals-window-12-158">Column groups above 512 orbitals (window 12, #158)<a class="headerlink" href="#column-groups-above-512-orbitals-window-12-158" title="Permanent link">&para;</a></h3>
+<p>Trn2, SDK 2.34, LNC=2, one logical core, eager. alkane30: packed fp32 <code>B</code>
+of 266815 × 3526 on the device, n_ao 730. <code>C</code> of 730 columns is the minao
+factor; 1024 is a seeded synthetic factor at the 2 × 512 limit. Error is
+max |ΔK| / max |K| against host fp64 from the same fp32 inputs; memory is
+the allocator peak.</p>
+<table>
+<thead>
+<tr>
+<th>route</th>
+<th>nocc</th>
+<th>plan</th>
+<th>first call, cold</th>
+<th>first call, caches warm</th>
+<th>warm median</th>
+<th>error</th>
+<th>peak alloc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kernels</td>
+<td>730</td>
+<td>2 groups × 366, 8 + 8 launches</td>
+<td>74 s</td>
+<td>0.48 s</td>
+<td><strong>0.143 s</strong></td>
+<td>1.7e-6</td>
+<td>9.6 GB</td>
+</tr>
+<tr>
+<td>aten</td>
+<td>730</td>
+<td>8 blocks of 441</td>
+<td>216 s</td>
+<td>8.0 s</td>
+<td>0.381 s</td>
+<td>2.5e-7</td>
+<td>13.7 GB</td>
+</tr>
+<tr>
+<td>kernels</td>
+<td>1024</td>
+<td>2 groups × 512, 8 + 8 launches</td>
+<td>84 s</td>
+<td>0.55 s</td>
+<td><strong>0.196 s</strong></td>
+<td>6.2e-6</td>
+<td>11.9 GB</td>
+</tr>
+<tr>
+<td>aten</td>
+<td>1024</td>
+<td>10 blocks of 353</td>
+<td>192 s</td>
+<td>—</td>
+<td>0.486 s</td>
+<td>6.8e-7</td>
+<td>13.5 GB</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The kernels are 2.66× faster warm at 730 and 2.48× at 1024, and use less
+  memory. K is bitwise symmetric and bitwise equal across processes, with
+  the NKI trace cache on and off. So <code>"auto"</code> takes them.</li>
+<li>The repeated gather of <code>B</code> per column group does not dominate at these
+  widths, so the in-kernel alternative (one gather for all groups) is not
+  needed yet.</li>
+</ul>
 <h3 id="current-limitations_1">Current limitations<a class="headerlink" href="#current-limitations_1" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>nocc ≤ 512</code> (one PSUM bank of the stage-1 output).</li>
+<li>One launch takes at most 512 orbitals (one PSUM bank of the stage-1
+  output). Wider <code>C_occ</code> runs as column groups, each of which gathers <code>B</code>
+  again (#157).</li>
+<li>The kernels' error grows with <code>nocc</code>, because each K entry sums more fp32
+  products: about 2e-7 to 1.5e-6 of max |K| up to 161 orbitals, 1.7e-6 at
+  730 and 6.2e-6 at 1024 (window 12, below). The blocked aten route measured
+  2.5e-7 and 6.8e-7 at those two widths. For more than about 1000 orbitals
+  where that margin matters, <code>TRNTENSOR_DF_EXCHANGE=aten</code> keeps the aten
+  route.</li>
 <li>The gather indices are 32-bit: <code>npair·naux / gcd(naux, width)</code> must stay
   below 2^31, which limits the chunk widths for very large <code>B</code>.</li>
 <li>The kernels run the Tensor Engine in fp32, which is what bounds them now.

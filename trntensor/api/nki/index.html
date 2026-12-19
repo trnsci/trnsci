@@ -5961,7 +5961,7 @@ supported in maintenance mode."</p>
 <tbody>
 <tr>
 <td><code>TRNTENSOR_REQUIRE_NKI=1</code></td>
-<td>Re-raise kernel exceptions instead of falling back to PyTorch. Useful in the validation loop to surface silent kernel breakage. A dtype the kernel does not take (float64 included) raises <code>NotImplementedError</code> instead of running torch or downcasting; see <a href="#precision-and-dtypes">Precision and dtypes</a>.</td>
+<td>Re-raise kernel exceptions instead of falling back to PyTorch. Useful in the validation loop to surface silent kernel breakage. A dtype the kernel does not take (float64 included) raises <code>NotImplementedError</code> instead of running torch or downcasting; see <a href="#precision-and-dtypes">Precision and dtypes</a>. Size routing is not an error: a call that a size threshold keeps on aten still runs aten. <code>df_exchange</code> warns once per shape when a kernel limit sends a call to aten that <code>"auto"</code> would otherwise give the kernels (no tiling fits; #157).</td>
 </tr>
 <tr>
 <td><code>TRNTENSOR_FP64_ON_DEVICE=1</code></td>
@@ -6013,7 +6013,7 @@ supported in maintenance mode."</p>
 </tr>
 <tr>
 <td><code>TRNTENSOR_DF_EXCHANGE=auto\|trn2\|aten</code></td>
-<td>Native path: force the <code>df_exchange</code> executor (<code>trn2</code> = <code>df_half_packed_kernel</code> + <code>df_exchange_syrk_kernel</code> on packed integrals; <code>aten</code> = row gather + einsum + one GEMM). <code>auto</code> uses the kernels for device-resident packed <code>B</code> from <code>nocc·nbasis²·naux</code> = 1e7 (#60).</td>
+<td>Native path: force the <code>df_exchange</code> executor (<code>trn2</code> = <code>df_half_packed_kernel</code> + <code>df_exchange_syrk_kernel</code> on packed integrals, in column groups of at most 512 orbitals above 512; <code>aten</code> = per block of aux columns, a row gather, an einsum and a GEMM added into K, #157). <code>auto</code> uses the kernels for device-resident packed <code>B</code> from <code>nocc·nbasis²·naux</code> = 1e7 (#60), in column groups above 512 orbitals (#158).</td>
 </tr>
 <tr>
 <td><code>TRNTENSOR_DF_COULOMB=auto\|trn2\|aten</code></td>

@@ -5857,7 +5857,12 @@ not fit that shape, so <code>eigh</code> falls back to the host.</p>
 <li><code>method="canonical"</code>: Palser–Manolopoulos canonical purification (Phys. Rev.
   B 58, 12704, 1998), two products per iteration, trace-conserving.
   <code>method="sp2"</code>: Niklasson's trace-correcting SP2 (Phys. Rev. B 66, 155115,
-  2002), one product per iteration.</li>
+  2002), one product per iteration. The last two of the <code>iters</code> steps take a
+  fixed branch, <code>2P − P²</code> and then <code>P²</code> (#164). After convergence, rounding
+  decides SP2's trace test, and <code>‖P² − P‖</code> jumps above its floor at
+  iterations that depend on the GEMM (CPU fp32, n = 1024: to 1.0e-3 against
+  a floor of 1e-5). The fixed pair squares the error at both ends of the
+  spectrum, so a converged loop ends at the floor at any iteration count.</li>
 <li>Spectral bounds of <code>F'</code> are Gershgorin discs unless <code>bounds=</code> is given.</li>
 <li><code>transforms=</code> sets where <code>X</code>, <code>F' = XᵀFX</code> and <code>P = X P' Xᵀ</code> are computed.</li>
 <li><code>"device"</code>: the transforms in F's dtype on F's device, like <code>"native"</code>.
