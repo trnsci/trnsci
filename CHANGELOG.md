@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `trnblas.gemm_fp64`, (b) fp32 until the density settles, then fp64-class,
   (c) precision from the commutator residual, including fewer Ozaki slices.
   Each run records the final energy error against a host fp64 reference, the
-  iterations, the wall time and the $ per converged SCF. It needs
-  trnsolver's `density_purification(..., transforms=)` (trnsolver#154), and
-  its CPU tests skip without it. `WINDOW9_SCF.md` is the Trn2 runbook.
+  iterations, the wall time and the $ per converged SCF. It uses
+  trnsolver's `density_purification(..., transforms=)` (trnsolver#154,
+  released in 0.26.0), and `--transforms device` runs the fp32 SP2 stage's
+  transforms on the device (#237). It ran on Trn2 in windows 9–12, with
+  every `host64` energy bitwise equal from window to window
+  (#226, #236). `WINDOW9_SCF.md` is the Trn2 runbook.
 
 ### Changed
 
