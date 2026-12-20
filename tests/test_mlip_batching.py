@@ -93,6 +93,27 @@ def test_missing_reference_raises(bad):
         cpu_ref.worst([])
 
 
+def test_warm_host_math_once_per_thread_count(monkeypatch):
+    """trnsci/trnsci#218: the warm-up runs once per thread count and leaves
+    torch's global RNG alone (the structure rattle and anything seeded after
+    it must not move)."""
+    monkeypatch.setattr(cpu_ref, "_WARMED_THREADS", set())
+    old = torch.get_num_threads()
+    state = torch.get_rng_state()
+    try:
+        torch.set_num_threads(1)
+        cpu_ref.warm_host_math()
+        cpu_ref.warm_host_math()
+        assert cpu_ref._WARMED_THREADS == {1}
+        if old != 1:
+            torch.set_num_threads(old)
+            cpu_ref.warm_host_math()
+            assert cpu_ref._WARMED_THREADS == {1, old}
+    finally:
+        torch.set_num_threads(old)
+    assert torch.equal(state, torch.get_rng_state())
+
+
 # ── live: block-diagonal MACE batches (mace-torch + trntensor + trnsparse) ──
 
 
@@ -186,6 +207,90 @@ def test_reference_cache_round_trip(live, tmp_path, monkeypatch):
     assert cpu_ref.compare(r1.energy, r1.forces.float(), r2)["cpu_ref_cached"]
     (r3,) = cpu_ref.cpu_reference(live, [ms.build_structure("molecule_box_16", 1)], 1)
     assert not r3.cached
+
+
+def _ulp_noise(atoms, n=156, ulps=119, seed=0):
+    """A copy of ``atoms`` with ``n`` coordinates moved by up to ``ulps`` ULPs:
+    what the macOS arm64 and the x86_64 box made of the same rattle in Trn2
+    window 9 (156 of 24,000 coordinates, at most 7.1e-15 Å)."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    b = atoms.copy()
+    p = b.get_positions().reshape(-1)
+    for i in rng.choice(p.size, min(n, p.size), replace=False):
+        p[i] += int(rng.integers(-ulps, ulps + 1)) * np.spacing(p[i])
+    b.set_positions(p.reshape(-1, 3))
+    return b
+
+
+def test_cache_key_carries_across_platforms(live, monkeypatch):
+    """trnsci/trnsci#198 item 2: ULP-level position noise and the torch
+    local version label (``+cpu``) leave the key alone; a real change of the
+    geometry, the thread count or the stress flag does not."""
+    import mace_setup as ms
+
+    a = ms.build_structure("tic001_slab_216", 0)
+    k = cpu_ref.cache_key(live, a, 2)
+    for seed in range(20):
+        assert cpu_ref.cache_key(live, _ulp_noise(a, seed=seed), 2) == k
+    monkeypatch.setattr(torch, "__version__", torch.__version__.split("+")[0] + "+cpu")
+    assert cpu_ref.cache_key(live, a, 2) == k
+    assert cpu_ref.torch_release("2.14.0+cpu") == "2.14.0"
+    moved = a.copy()
+    p = moved.get_positions()
+    p[7, 1] += 1e-3
+    moved.set_positions(p)
+    assert cpu_ref.cache_key(live, moved, 2) != k
+    assert cpu_ref.cache_key(live, ms.build_structure("tic001_slab_216", 1), 2) != k
+    assert cpu_ref.cache_key(live, a, 1) != k
+    assert cpu_ref.cache_key(live, a, 2, stress=True) != k
+
+
+def test_reference_cache_hits_across_ulp_noise(live, tmp_path, monkeypatch):
+    """An entry built from one platform's rattle is a hit for the other's
+    (positions within ``POSITION_TOL_A``), a near miss on the same key is
+    recomputed, and ``require_cached`` raises instead of computing."""
+    import mace_setup as ms
+
+    monkeypatch.setenv("MLIP_REF_CACHE", str(tmp_path / "refs"))
+    a = ms.build_structure("molecule_box_16", 0)
+    (r1,) = cpu_ref.cpu_reference(live, [a], 1)
+    assert not r1.cached
+    (r2,) = cpu_ref.cpu_reference(live, [_ulp_noise(a, n=10)], 1, require_cached=True)
+    assert r2.cached and torch.equal(r2.forces, r1.forces)
+    # same key (the 1e-4 Å grid cell), positions 2e-9 Å apart: not reused
+    near = a.copy()
+    p = near.get_positions()
+    q = cpu_ref.KEY_QUANTUM_A
+    i = int(abs((p / q) - (p / q).round()).argmin())  # a coordinate mid-cell
+    p.reshape(-1)[i] += 2e-9
+    near.set_positions(p)
+    assert cpu_ref.cache_key(live, near, 1) == cpu_ref.cache_key(live, a, 1)
+    with pytest.raises(cpu_ref.MissingReferenceError):
+        cpu_ref.cpu_reference(live, [near], 1, require_cached=True)
+    (r3,) = cpu_ref.cpu_reference(live, [near], 1)
+    assert not r3.cached
+    with pytest.raises(cpu_ref.MissingReferenceError):
+        cpu_ref.cpu_reference(
+            live, [ms.build_structure("molecule_box_16", 5)], 1, require_cached=True
+        )
+
+
+def test_cpu_ref_script_require_cached(live, tmp_path, monkeypatch, capsys):
+    """``cpu_ref.py --require-cached`` exits non-zero on a miss and computes
+    nothing; a filled cache passes and the manifest lists the key."""
+    monkeypatch.setenv("MLIP_REF_CACHE", str(tmp_path / "refs"))
+    argv = ["--structure", "molecule_box_16", "--seeds", "0", "--threads", "1"]
+    with pytest.raises(SystemExit):
+        cpu_ref.main([*argv, "--require-cached"])
+    assert not list((tmp_path / "refs").glob("*.pt"))
+    cpu_ref.main(argv)
+    cpu_ref.main([*argv, "--require-cached"])
+    out = capsys.readouterr().out
+    assert "MISSING" in out and "cached True" in out
+    man = (tmp_path / "refs" / "MANIFEST.txt").read_text()
+    assert man.startswith("molecule_box_16 seed 0: ") and len(man.splitlines()) == 1
 
 
 def _main(mod, argv, monkeypatch):

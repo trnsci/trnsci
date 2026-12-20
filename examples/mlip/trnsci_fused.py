@@ -10,6 +10,13 @@ maintained counterparts of the prototypes in ``fusions.py``:
   every radial MLP that reads it, i.e. both layers' ``conv_tp_weights`` and
   edge densities ``tanh(density_fn(·)²)``, as one ``trntensor.edge_chain``.
   The Agnesi species constant ``r0`` is built once per neighbour list.
+  With chain chunks (``Graph.chunk_chain``, ``edge_chunk.py``) the chain is
+  split by layer: one ``edge_chain`` with the density heads on all edges,
+  and per interaction an ``edge_chain`` with that layer's ``tp_w`` head,
+  which the chunked op evaluates one chunk of edges at a time (and the
+  unchunked comparison on all of them). The four-head chain's backward sums
+  the heads' basis gradients before the radial part, across both layers,
+  so it cannot be cut by rows without keeping ``[E, 512 + 1280]``.
 - ``zbl``: the ZBL pair repulsion per edge as one fused op with an analytic
   backward (``zbl_edge_energy`` below; its species constants are built once
   per neighbour list), then the receiver ``trnsparse.segment_sum``.
@@ -140,6 +147,30 @@ def zbl_edge_energy(lengths: torch.Tensor, k: dict) -> torch.Tensor:
     return _ZBLEdge.apply(lengths, k["a"], k["zz"], k["rmax"], k["c"], k["p"])
 
 
+# ───────────────────────────────────────────────────────── split edge chain
+
+
+def sub_spec(spec, names):
+    """``spec`` with only the heads called ``names`` (in ``spec``'s order);
+    None for no heads. The basis, cutoff and Agnesi transform are shared, so
+    each head's output is the four-head chain's, computed alone."""
+    import trntensor
+
+    hs = tuple(h for h in spec.heads if h.name in set(names))
+    if not hs:
+        return None
+    return trntensor.EdgeChainSpec(
+        spec.r_max,
+        spec.bessel_weights,
+        spec.prefactor,
+        spec.cutoff_p,
+        hs,
+        spec.agnesi,
+        spec.apply_cutoff,
+        spec.covalent_radii,
+    )
+
+
 # ─────────────────────────────────────────────────────────────── installing
 
 
@@ -174,7 +205,11 @@ def install_fused(model, g, names, ctx, blk=None):
         return cache[key]
 
     def call(name, fn, *ts):
-        return blk("F", name, fn, *ts) if blk is not None else fn(*ts)
+        out = blk("F", name, fn, *ts) if blk is not None else fn(*ts)
+        import edge_chunk  # a device-run guard's liveness signal (run_guard.py)
+
+        edge_chunk._progress()
+        return out
 
     undo = []
 
@@ -203,20 +238,42 @@ def install_fused(model, g, names, ctx, blk=None):
         r0 = cached("agnesi_r0", build_r0)
         stash = {}
         heads = [h.name for h in spec.heads]
+        for li in range(len(model.interactions)):
+            if f"tp_w{li}" not in heads:
+                raise NotImplementedError(f"interaction {li}: no conv_tp_weights head")
+        split = (
+            g is not None and getattr(g, "chunk_chain", False) and g.chunks is not None
+        )
+        if split:
+            # chain chunks: the density heads on all edges here, each layer's
+            # tp_w head per chunk inside the chunked op (edge_chunk.py)
+            dheads = [h for h in heads if h.startswith("density")]
+            dspec = cached(("edge_spec", "density"), lambda: sub_spec(spec, dheads))
+            tspecs = [
+                cached(("edge_spec", li), lambda li=li: sub_spec(spec, [f"tp_w{li}"]))
+                for li in range(len(model.interactions))
+            ]
+            run_spec, run_heads = dspec, dheads
+        else:
+            run_spec, run_heads = spec, heads
 
         def chain(lengths):
             if r0 is None:
-                return torch.cat(trntensor.edge_chain(lengths, spec), 1)
-            return torch.cat(trntensor.edge_chain(lengths, spec, r0), 1)
+                return torch.cat(trntensor.edge_chain(lengths, run_spec), 1)
+            return torch.cat(trntensor.edge_chain(lengths, run_spec, r0), 1)
 
         def re_fwd(lengths, node_attrs=None, edge_index=None, atomic_numbers=None):
-            if blk is None:
-                outs = trntensor.edge_chain(lengths, spec, r0)
+            stash["lengths"] = lengths
+            if run_spec is None:
+                outs = ()
+            elif blk is None:
+                outs = trntensor.edge_chain(lengths, run_spec, r0)
             else:  # the recorder wants one output tensor
+                name = "edge_chain (density heads)" if split else "edge_chain"
                 outs = torch.split(
-                    call("edge_chain", chain, lengths), list(spec.dims_out), 1
+                    call(name, chain, lengths), list(run_spec.dims_out), 1
                 )
-            stash.update(zip(heads, outs, strict=True))
+            stash.update(zip(run_heads, outs, strict=True))
             return (
                 lengths,
                 None,
@@ -224,13 +281,25 @@ def install_fused(model, g, names, ctx, blk=None):
 
         patch(model.radial_embedding, re_fwd)
         for li, it in enumerate(model.interactions):
-            if f"tp_w{li}" not in heads:
-                raise NotImplementedError(f"interaction {li}: no conv_tp_weights head")
             dens = f"density{li}" if f"density{li}" in heads else None
-            it._trnsci_edge = lambda li=li, dens=dens: (
-                stash[f"tp_w{li}"],
-                stash[dens] if dens else None,
-            )
+            # popped: the stash must not keep a step's per-edge tensors alive
+            # into the next step (the four-head chain's [E, 1792] weights)
+            if split:
+                it._trnsci_edge = lambda dens=dens: (
+                    None,
+                    stash.pop(dens) if dens else None,
+                )
+
+                def radial(z, k, s=tspecs[li]):
+                    return trntensor.edge_chain(z, s, k)[0]
+
+                it._trnsci_radial = lambda radial=radial: (stash["lengths"], r0, radial)
+                undo.append(lambda it=it: delattr(it, "_trnsci_radial"))
+            else:
+                it._trnsci_edge = lambda li=li, dens=dens: (
+                    stash.pop(f"tp_w{li}"),
+                    stash.pop(dens) if dens else None,
+                )
             undo.append(lambda it=it: delattr(it, "_trnsci_edge"))
 
     if "zbl" in names and hasattr(model, "pair_repulsion_fn"):

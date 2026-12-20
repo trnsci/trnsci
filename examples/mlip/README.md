@@ -32,7 +32,9 @@ The checkpoint is downloaded at run time (`mace_setup.py`) and is never committe
 | `mace_trnsci_step.py` | one MACE energy + forces step (`--batch B`: B structures in one step) with all three blocks swapped to the trnsci kernels inside MACE's own forward; each structure checked against the unmodified model on the CPU, timed, and (`--shares`) split into per-block shares |
 | `profile_device_step.py` | the aten remainder of the trnsci step by MACE module on the device: each module call replayed in isolation (forward, forward + the input gradients the step needed, aten op counts), plus a whole-step op count; `--fuse` for the prototypes below, `--batch` and the bucket flags (trnsci/trnsci#178) |
 | `batching.py` | B structures as one block-diagonal graph (MACE's own collation: concatenated atoms and edges, offset indices), padded to a shape bucket for (total atoms, total edges); the padding atoms are a separate discarded structure and the padding edges a `[E]` mask for `trnsparse.segment_plan(..., padding=mask)`; per-structure split and `isolate` (one structure alone at the batch's shapes) |
-| `cpu_ref.py` | the CPU reference (unmodified MACE, each structure alone and unpadded, timed as `cpu_ref_s`) and the comparison against it; a missing, empty or non-finite reference raises `MissingReferenceError` instead of reporting an error of 0 |
+| `edge_chunk.py` | conv_tp + the receiver message sum one block of whole 128-node receiver tiles at a time (`mace_trnsci_step.py --edge-chunk E`), so the `[E, 5120]` interaction-1 messages never exist, and (`--edge-chunk-chain on`, the default) each interaction's radial weights formed per chunk too, so the `[E, 512 + 1280]` radial weights never exist either; bitwise equal to the unchunked step (trnsci/trnsci#178, #198); `memory_estimate`, the per-logical-core device memory model |
+| `run_guard.py` | device-run guard: a device out-of-memory error (raised, or logged by the runtime and followed by silence) or a stall becomes a JSON record and exit code 3 or 4 instead of a hang (trnsci/trnsci#198) |
+| `cpu_ref.py` | the CPU reference (unmodified MACE, each structure alone and unpadded, timed as `cpu_ref_s`) and the comparison against it; a missing, empty or non-finite reference raises `MissingReferenceError` instead of reporting an error of 0. `MLIP_REF_CACHE` keys carry across machines (positions on a 1e-4 Å grid, verified to 1e-9 Å); `cpu_ref.py --require-cached` checks a cache built elsewhere |
 | `accept.py` | model-level acceptance: energy invariance under translation and rotation, force (and stress) equivariance, finite-difference forces along random directions and, when the model gives a stress, finite-difference stress under random strains; baseline CPU MACE against a target on `--device`, with a paired outcome table. Every tolerance is a flag |
 | `fusions.py` | fusion prototypes: `edge` (the whole per-edge chain, i.e. spherical harmonics, radial basis, ZBL per edge and both layers' radial and density MLPs, in one `torch.compile(backend="neuron")` region, with the species constants built once per neighbour list) and `dense` (e3nn `Linear`s and the one-hot `skip_tp` as GEMMs against probed dense matrices) |
 | `trnsci_fused.py` | the maintained fused ops for the aten remainder (trnsci/trnsci#178): `sh` (`trntensor.spherical_harmonics`), `edge` (`trntensor.edge_chain`: radial basis + both layers' radial and density MLPs), `zbl` (the ZBL pair energy per edge, exemplar-side, with an analytic backward), `linear` and `skip` (`trntensor.equivariant_linear` for every e3nn `Linear` and the one-hot `skip_tp`); `mace_trnsci_step.py --fuse` installs them |
@@ -84,6 +86,53 @@ python mace_trnsci_step.py --mode trnsci --device neuron --fuse all --region-bac
 python mace_trnsci_step.py --mode trnsci --device neuron --fuse all --backend nki \
     --region-backend neuron --batch 8 --json fused_b8.json
 ```
+
+**Edge chunks.** A step that materialises the per-edge messages stops at
+about 300k edges per Trn2 logical core: the interaction-1 messages are
+`[E, 5120]` fp32, 20,480 bytes per edge. `--edge-chunk E` computes each
+interaction's `segment_sum(conv_tp(h[sender], y, w), receiver)` in chunks of
+whole 128-node receiver tiles with all of their edges, each padded to exactly
+`E` edges. Each tile is then summed inside one chunk, over the same slots in
+the same order as the step's own `segment_plan`, so the node sums, the forces
+and the energies are bitwise those of the unchunked step. Nothing is
+accumulated across chunks. The backward runs per chunk too: it recomputes the
+chunk's conv_tp forward unless `--edge-chunk-mode keep` is set. `E` must be at
+least the edge count of the largest receiver tile (about 7,200 for TiC bulk).
+`--chunk-check bitwise` runs the unchunked step in the same process and
+compares, and every run records `out_sha256` (energies and forces) for
+comparisons across runs. On the CPU the step's live tensors go from
+111 KB to 33 KB per edge at 1728 atoms (`--edge-chunk 16384`), and the
+largest single tensor from 20,480 to 5,120 bytes per edge.
+
+    python mace_trnsci_step.py --structure tic001_slab_216 --batch 2 --backend pytorch \
+        --edge-chunk 8192 --chunk-check bitwise
+
+**Chain chunks.** With the messages chunked, the radial weights of both
+interactions (`[E, 512 + 1280]` fp32, 7 KB per edge, from the edge chain to
+the backward) were the next limit: 16,000 atoms ran out of memory on the
+`[E, 1280]` allocation in Trn2 window 9 (#198). `--edge-chunk-chain on`
+(the default with `--edge-chunk`) forms each chunk's radial weights from its
+own rows of the radial input inside the same loop, so the op takes MACE's
+`edge_feats [E, 8]` (kernels only) or the edge lengths `[E, 1]` (`--fuse
+edge`) and returns their gradient, never `[E, W]`. The fused four-head edge
+chain cannot be cut by rows (its backward sums the heads before the radial
+part), so with `--fuse edge` it is split by layer: the density heads on all
+edges, each layer's `tp_w` head per chunk. The `--chunk-check` comparison
+uses the same split on all edges, so it is bitwise; the split step's last
+bits differ from the four-head step's. Kernels-only chain chunks are bitwise
+against the plain unchunked step itself. On the CPU both hold at one or two
+threads (the box's host setting); Apple Accelerate's many-thread GEMM is not
+row-local. `--edge-chunk-chain off` is the window-9 behaviour.
+
+    python mace_trnsci_step.py --structure tic_bulk_10 --batch 2 --edge-chunk 65536 \
+        --fuse all --plan-only    # bucket, chunk layout and device memory estimate
+
+**Out of memory on the device.** `--guard auto` (on for a non-CPU device)
+records a device OOM in `--json` and exits 3: a raised error at once, an
+`OOM recovery failed` line in the runtime's log followed by `--oom-grace-s`
+(60 s) without progress, or a `Failed to allocate` line followed by
+`--retry-grace-s` (600 s). No progress for `--stall-s` (900 s) exits 4.
+Progress is a step or an edge chunk.
 
 **Batching.** `--batch B` takes the `--structure` list cycled with seeds
 `seed .. seed+B-1`. Atoms and edges are padded to buckets (multiples of
