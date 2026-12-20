@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   iterations, the wall time and the $ per converged SCF. It uses
   trnsolver's `density_purification(..., transforms=)` (trnsolver#154,
   released in 0.26.0), and `--transforms device` runs the fp32 SP2 stage's
-  transforms on the device (#237). It ran on Trn2 in windows 9–12, with
-  every `host64` energy bitwise equal from window to window
-  (#226, #236). `WINDOW9_SCF.md` is the Trn2 runbook.
+  transforms on the device (#237). It ran on Trn2 in windows 9–12; window
+  12's `host64` energies are bitwise equal to window 11's (#226, #236).
+  `WINDOW9_SCF.md` is the Trn2 runbook.
 
 ### Changed
 
