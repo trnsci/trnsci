@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.10] — 2026-12-20
+
 ### Changed
 
 - Extras require the window-12 releases (2026-12-20), all validated on Trn2
@@ -29,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (trnsparse#154).
 - `conda-recipes/trnsci` pins trnsci 0.2.9 (sdist sha256 from PyPI), as the
   0.2.8 recipe followed its release.
+- `conda-recipes/trnblas`, `trnsolver`, `trnsparse` and `trntensor` build
+  0.20.0, 0.28.0, 0.19.1 and 0.29.0 (sdist sha256 from PyPI), and the trnsci
+  recipe's run minimums match `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe the four
+  window-12 releases and their device validation (#236). Window 12's
+  determinism soak ran 17,420 units with 0 DIFFERS, all 61 keys unchanged
+  since window 11 (#195).
 
 ## [0.2.9] — 2026-12-15
 
