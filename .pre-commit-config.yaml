@@ -12,9 +12,10 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: "^(LICENSE|trnfft/|trnblas/|trnrand/|trnsolve/|trnsparse/|trntensor/)"
+        # *.patch: blank context lines are a single space; stripping it breaks git apply.
+        exclude: "^(LICENSE|trnfft/|trnblas/|trnrand/|trnsolve/|trnsparse/|trntensor/)|\\.patch$"
       - id: end-of-file-fixer
-        exclude: "^(LICENSE|trnfft/|trnblas/|trnrand/|trnsolve/|trnsparse/|trntensor/)"
+        exclude: "^(LICENSE|trnfft/|trnblas/|trnrand/|trnsolve/|trnsparse/|trntensor/)|\\.patch$"
       - id: check-yaml
         # mkdocs.yml uses !include directives, so it is not pure YAML.
         exclude: "^mkdocs.yml"
