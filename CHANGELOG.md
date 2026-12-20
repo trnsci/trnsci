@@ -22,6 +22,178 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `conda-recipes/trnsci` pins trnsci 0.2.10 (sdist sha256 from PyPI), as the
+  0.2.9 recipe followed its release.
+
+## [0.2.10] — 2026-12-20
+
+### Changed
+
+- Extras require the window-12 releases (2026-12-20), all validated on Trn2
+  in window 12 (#236):
+  - trnblas>=0.20.0: three `gemm_fp64` device-path changes, with bits
+    unchanged (trnblas#183, #185, #187). Each Gram product's operand is split
+    once. The split kernel's exact steps and casts run on ScalarE, with small
+    integers in bf16. The slice loads go in K chunks on the hardware DGE.
+    Together they take the #196 DF-SCF exemplar's Y + K calls per iteration
+    from 1.342 to 1.104 s at alkane20 and from 9.925 to 8.374 s at alkane40.
+    The whole-SCF warm time at alkane40 drops by 10 %.
+  - trnsolver>=0.28.0: float64/complex128 `eigh` on the device is 15–94×
+    faster (contiguous host results, trnsolver#176). SP2's last two steps take
+    a fixed branch (trnsolver#164).
+  - trntensor>=0.29.0: `df_exchange` runs the column-grouped kernels above 512
+    orbitals under `"auto"`, 2.5–2.7× faster than the blocked aten route
+    (trntensor#158). The aten route is blocked over aux columns
+    (trntensor#157), and device gathers past 2^24 rows work (trntensor#134).
+  - trnsparse>=0.19.1: launches keep no kernel results in frame locals
+    (trnsparse#154).
+- `conda-recipes/trnsci` pins trnsci 0.2.9 (sdist sha256 from PyPI), as the
+  0.2.8 recipe followed its release.
+- `conda-recipes/trnblas`, `trnsolver`, `trnsparse` and `trntensor` build
+  0.20.0, 0.28.0, 0.19.1 and 0.29.0 (sdist sha256 from PyPI), and the trnsci
+  recipe's run minimums match `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe the four
+  window-12 releases and their device validation (#236). Window 12's
+  determinism soak ran 17,420 units with 0 DIFFERS, all 61 keys unchanged
+  since window 11 (#195).
+
+## [0.2.9] — 2026-12-15
+
+### Changed
+
+- Extras require trnblas>=0.19.1 (2026-12-15). It includes 0.18.1's LNC=2
+  ozaki device-split fixes (trnblas#167, #169, #171) and adds 0.19.0's
+  placement of `gemm_fp64` matrix-vector products on the host (trnblas#175).
+  On Trn2 in window 11 (#226), the #196 DF-SCF exemplar's mode a runs 1.62x
+  faster at alkane20, 2.00x at alkane30 and 2.65x at alkane40, against
+  trnblas 0.18.1. Iterations are unchanged and |ΔE| is at most 6.5e-11 Ha.
+  0.19.1 adds two `gemm_fp64` device-path changes, with bits unchanged.
+  The combine downloads only the live result rows (trnblas#179). Small-K
+  products launch on views, with fewer, wider launches (trnblas#180).
+  Together they take the DF-SCF Y + K calls per iteration from 1.595 to
+  1.348 s at alkane20 and from 11.538 to 9.879 s at alkane40.
+- `conda-recipes/trnsci` pins trnsci 0.2.8 (sdist sha256 from PyPI), as
+  the 0.2.7 recipe followed its release.
+- `conda-recipes/trnblas` builds trnblas 0.19.1 (sdist sha256 from PyPI), and
+  the trnsci recipe's run minimum is trnblas >=0.19.1, matching `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe trnblas
+  0.19.1 and its window-11 validation (#226). The other five validation rows
+  name the `nki>=0.8.0` floor releases (trnfft 0.32.0, trnrand 0.16.0,
+  trnsolver 0.27.0, trnsparse 0.19.0, trntensor 0.28.0), which window 11's
+  determinism soak ran on the device with 0 DIFFERS over 61 keys (#195).
+- The `[torchneuron]` extra requires `nki>=0.8.0` (Neuron SDK 2.34), matching
+  every library's own `[torchneuron]` extra since 2026-12-11; it had `nki>=0.6`.
+
+## [0.2.8] — 2026-12-11
+
+### Changed
+
+- Extras require the 2026-12-11 releases: trnblas>=0.18.0, trnfft>=0.32.0,
+  trnrand>=0.16.0, trnsolver>=0.27.0, trnsparse>=0.19.0 and trntensor>=0.28.0.
+  Each library's `[torchneuron]` extra now requires `nki>=0.8.0` (Neuron SDK
+  2.34), validated on Trn2 in window 10.5
+  ([#205](https://github.com/trnsci/trnsci/issues/205)). SDK 2.33 is no longer
+  supported on the native path; the `[neuron]` (PyTorch/XLA, Trn1) extras are
+  unchanged. These releases change packaging, CI and docs only.
+- `conda-recipes`: the six library recipes pin the new releases (sdist sha256
+  from PyPI); the trnsci recipe's run minimums match `[all]`. The trnsci recipe
+  itself pins trnsci 0.2.7 (sdist sha256 from PyPI), as the 0.2.6 recipe
+  followed its release, and moves to 0.2.8 after this sdist is published.
+- docs: roadmap versions; a validation-status note on the floor releases.
+
+## [0.2.7] — 2026-12-11
+
+### Changed
+
+- `[all]`, `[solver]` and `[tensor]` extras: trnsolver>=0.26.1 and
+  trntensor>=0.27.2, the window-10.5 releases (SDK 2.34 / NKI 0.8.0,
+  [#205](https://github.com/trnsci/trnsci/issues/205)). trnsolver 0.26.1 fixes
+  `gmres_ir` with float64 input on SDK 2.34; trntensor 0.27.2 resolves
+  lazy-conj operands before `einsum` on the device.
+- `conda-recipes`: the trnsolver and trntensor recipes pin the new releases
+  (sdist sha256 from PyPI); the trnsci recipe's run minimums match `[all]`.
+  The trnsci recipe itself pins trnsci 0.2.6 (sdist sha256 from PyPI), as the
+  0.2.5 recipe followed its release, and moves to 0.2.7 after this sdist is
+  published.
+- docs: validation-status and roadmap rows for trnsolver 0.26.1 and
+  trntensor 0.27.2 (window 10.5).
+
+### Fixed
+
+- `examples/mlip`: warm the host math ops before a process's first CPU
+  reference, so the fp32 reference is no longer intermittently wrong by
+  about −1 eV in a fresh process
+  ([#218](https://github.com/trnsci/trnsci/issues/218),
+  [#220](https://github.com/trnsci/trnsci/pull/220)).
+
+## [0.2.6] — 2026-12-09
+
+### Added
+
+- `examples/mlip`: chain chunks, `mace_trnsci_step.py --edge-chunk-chain on`
+  (the default with `--edge-chunk`): each interaction's radial weights are
+  formed per edge chunk inside the chunked conv_tp + message sum, so the
+  `[E, 512 + 1280]` radial weights, the next per-edge limit after the
+  messages, are never materialised
+  ([#198](https://github.com/trnsci/trnsci/issues/198)). Bitwise against the
+  unchunked step with the same radial functions. `edge_chunk.memory_estimate`
+  and `--plan-only` give the per-logical-core device memory estimate.
+- `examples/mlip/run_guard.py` and `mace_trnsci_step.py --guard`: a device
+  out-of-memory error, or a stall after one, is recorded in `--json` and
+  exits 3 or 4 instead of hanging (#198).
+
+### Fixed
+
+- `examples/mlip`: `--split-check` runs each isolated structure in the
+  batch's own edge chunks (it ran them unchunked, and out of memory at
+  216 × 32), and the `MLIP_REF_CACHE` key carries across machines: positions
+  on a 1e-4 Å grid with the exact positions verified on a hit, and the torch
+  release without its local label (#198). Entries written by earlier
+  versions never hit. `cpu_ref.py --require-cached` checks a cache.
+
+### Changed
+
+- Extras minimums: `trnblas>=0.17` (per-kernel NKI allocator, `gemm_fp64`
+  device combine at any N), `trnsolver>=0.26` (`density_purification`,
+  batched `cg_block` reductions), `trnsparse>=0.18.1` (feature-split
+  `segment_sum` / `gather` in 2^29-byte row blocks) and `trntensor>=0.27.1`
+  (seeded `cp_decompose` reproducible on the device). trnfft and trnrand are
+  unchanged. The trnsci conda recipe's `run` minimums follow, and the four
+  library recipes pin the new releases (sdist sha256 from PyPI);
+  trnsolver's recipe now needs `trnblas >=0.16`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md`: window-10 rows
+  ([#35](https://github.com/trnsci/trnsci/issues/35#issuecomment-7540324802)).
+- `conda-recipes/trnsci` pins trnsci 0.2.5 (sdist sha256 from PyPI), as
+  the 0.2.4 recipe followed its release.
+
+## [0.2.5] — 2026-12-01
+
+`pip install "trnsci[all]==0.2.5"` requires the three releases from Trn2
+window 9 ([#35](https://github.com/trnsci/trnsci/issues/35#issuecomment-7310484911)):
+trnblas 0.16.0, trnfft 0.31.0 and trnsolver 0.25.0.
+
+### Added
+
+- `examples/mlip/edge_chunk.py` and `mace_trnsci_step.py --edge-chunk E`:
+  conv_tp and the receiver message sum in chunks of whole receiver tiles, so
+  the `[E, 5120]` per-edge messages that capped one Trn2 logical core at about
+  300k edges are never materialised
+  ([#178](https://github.com/trnsci/trnsci/issues/178)). The results are
+  bitwise equal to the unchunked step. `--chunk-check` compares the two in
+  one process, and `out_sha256` compares them across runs.
+  The Trn2 window-9 device results are on [#197](https://github.com/trnsci/trnsci/pull/197).
+
+### Changed
+
+- Extras minimums: `trnblas>=0.16` (column-batched `fp64.dot_cols` /
+  `nrm2_cols`), `trnfft>=0.31` (`precision="dw"` for mixed-radix lengths)
+  and `trnsolver>=0.25` (`reduction="auto"` by default in `cg` and
+  `gmres`). trnrand, trnsparse and trntensor are unchanged. The trnsci
+  conda recipe's `run` minimums follow, and the three library recipes pin
+  the new releases (sdist sha256 from PyPI); the trnsolver recipe adds its
+  new `trnblas >=0.14` run dependency. The trnsci recipe itself moves to
+  0.2.5 after the sdist is published.
+- docs: validation-status and roadmap rows for the three releases.
 - `conda-recipes/trnsci` pins trnsci 0.2.4 (sdist sha256 from PyPI), as
   the 0.2.3 recipe followed its release.
 
