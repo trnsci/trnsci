@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extras require the window-12 releases (2026-12-20), all validated on Trn2
+  in window 12 (#236):
+  - trnblas>=0.20.0: three `gemm_fp64` device-path changes, with bits
+    unchanged (trnblas#183, #185, #187). Each Gram product's operand is split
+    once. The split kernel's exact steps and casts run on ScalarE, with small
+    integers in bf16. The slice loads go in K chunks on the hardware DGE.
+    Together they take the #196 DF-SCF exemplar's Y + K calls per iteration
+    from 1.342 to 1.104 s at alkane20 and from 9.925 to 8.374 s at alkane40.
+    The whole-SCF warm time at alkane40 drops by 10 %.
+  - trnsolver>=0.28.0: float64/complex128 `eigh` on the device is 15–94×
+    faster (contiguous host results, trnsolver#176). SP2's last two steps take
+    a fixed branch (trnsolver#164).
+  - trntensor>=0.29.0: `df_exchange` runs the column-grouped kernels above 512
+    orbitals under `"auto"`, 2.5–2.7× faster than the blocked aten route
+    (trntensor#158). The aten route is blocked over aux columns
+    (trntensor#157), and device gathers past 2^24 rows work (trntensor#134).
+  - trnsparse>=0.19.1: launches keep no kernel results in frame locals
+    (trnsparse#154).
 - `conda-recipes/trnsci` pins trnsci 0.2.9 (sdist sha256 from PyPI), as the
   0.2.8 recipe followed its release.
 
