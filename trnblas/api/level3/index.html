@@ -5737,6 +5737,14 @@ runs device-resident operands as aten on the <code>neuron</code> device (faster 
 NKI GEMM at every measured shape) and host operands on the host CPU or as
 upload + aten, by measured time (v0.9.0). Falls back to <code>torch.matmul</code> on
 CPU/GPU.</p>
+<p><strong>LNC=1, long K.</strong> At LNC=1, the device's fp32 products (<code>gemm</code>,
+<code>batched_gemm</code>, <code>syrk</code>, and plain <code>torch.matmul</code>) with K ≳ 10^5 carry a
+relative bias of about 1e-4, seen on the diagonal of A·Aᵀ (−7e-5 at
+K = 1M, −1.6e-4 at K = 8.4M)
+(<a href="https://github.com/trnsci/trnblas/issues/154">#154</a>,
+<a href="https://github.com/aws-neuron/aws-neuron-sdk/issues/1517">aws-neuron/aws-neuron-sdk#1517</a>).
+LNC=2 does not show it, and <code>gemm_fp64</code> is unaffected. See
+<a href="../../architecture/#long-k-fp32-products-at-lnc1-154">Precision envelope</a>.</p>
 <h2 id="batched_gemmalpha-a-b-beta00-cnone-transafalse-transbfalse"><code>batched_gemm(alpha, A, B, beta=0.0, C=None, transA=False, transB=False)</code><a class="headerlink" href="#batched_gemmalpha-a-b-beta00-cnone-transafalse-transbfalse" title="Permanent link">&para;</a></h2>
 <p>Batched GEMM over the leading dimension — used for DF-MP2 tensor contractions
 over auxiliary basis indices. Routed like <code>gemm</code> on the native path.</p>
@@ -5760,13 +5768,28 @@ float64 on A's device. <code>slices</code> (k, 1–12) is the precision knob.</p
    carries (<code>trnblas.ozaki.split_from_bits</code> is the same arithmetic on the
    host, op for op). The digits equal the host split's (as values: a zero
    digit can be −0 on one side and +0 on the other, which no product or
-   PSUM sum can see), so the result is bitwise the same either way.</li>
+   PSUM sum can see), so the result is bitwise the same either way.
+   The split kernels balance their work across engines (#186). The bitvec
+   steps run on VectorE, the only engine that runs them. The exact
+   multiply / add steps and the casts run on ScalarE. The rounding's small
+   integers are kept in bf16, where VectorE runs faster. The digits are the
+   same bits as before. <code>TRNBLAS_OZAKI_SPLIT_ENGINES=vector</code> runs the 0.19.1
+   all-VectorE kernels (<code>_ozaki_split_vec_kernel</code>,
+   <code>_ozaki_split_col_vec_kernel</code>).</li>
 <li><strong>Slice products (device).</strong> The kernel (<code>_ozaki_gemm_kernel</code>) runs the
    k(k+1)/2 pairs (s, t) with s + t ≤ k − 1 as bf16 matmuls with fp32 PSUM
    accumulation. The pairs of one diagonal s + t share a scale, so their K
    tiles are laid end to end and cut into PSUM groups of at most 4096 terms:
    4096 · 64 · 64 = 2²⁴, so every group sum is an exact integer. When K &lt; 4096,
-   one group holds several pairs.</li>
+   one group holds several pairs. The slices come into SBUF in chunks of up
+   to 32 K tiles, one DMA per (pair, operand, chunk), with hardware DMA
+   descriptor generation. When one output tile's slices fit in SBUF, each
+   slice is loaded once and serves every pair (#182). The matmuls and their
+   order do not change, so neither do the bits.
+   <code>TRNBLAS_OZAKI_GEMM_LOADS</code> selects the loads:</li>
+<li><code>hwdge</code> (default): the loads above;</li>
+<li><code>auto</code>: the same loads, with the descriptor generation left to the compiler;</li>
+<li><code>tile</code>: the 0.19.1 loads, two per slice pair and K tile.</li>
 <li><strong>Eviction (device).</strong> Each group is scaled by 2^(7(k−1−d)) on its way out
    of PSUM and folded into an SBUF fp32 TwoSum (hi, lo) pair on VectorE,
    diagonals smallest first.</li>
@@ -5814,6 +5837,12 @@ float64 on A's device. <code>slices</code> (k, 1–12) is the precision knob.</p
   does); slices that are not K-major are transposed on the device (about
   500 GB/s). The raw fp64 bits are never transposed on the device: a device
   <code>permute(...).contiguous()</code> of int32 bit patterns did not preserve them.</li>
+<li><strong>One split for a Gram product (#184).</strong> When op(A) = op(B)ᵀ on the same
+  storage (<code>gemm_fp64(Y, Y, transA=True)</code>, <code>gemm_fp64(Y.mT, Y)</code>, or
+  <code>gemm_fp64(Z, Z, transB=True)</code>), both operands split the same matrix the
+  same way. B then reuses A's slices and exponents: one split instead of
+  two, with the same bits. Equal values in other storage are still split
+  twice. <code>TRNBLAS_OZAKI_SPLIT_ONCE=0</code> splits both operands.</li>
 <li><strong>Host split fallback.</strong> The host split (<code>trnblas.ozaki.split</code>, same
   digits) runs under <code>TRNBLAS_OZAKI_DEVICE_SPLIT=0</code>, for an operand whose raw
   bits or digit stack reach 2 GiB (#112), and for an operand with a row of A

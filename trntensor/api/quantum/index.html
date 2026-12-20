@@ -6133,7 +6133,13 @@ lower triangle (PySCF <code>_cderi</code>, <code>trnblas.parallel.pack_tril</cod
 </code></pre></div>
 <ul>
 <li><code>trntensor.pack_tril(eri)</code> and <code>trntensor.unpack_tril(eri_packed, nbasis)</code>
-  convert between the layouts (one <code>index_select</code> each, exact).</li>
+  convert between the layouts (one <code>index_select</code> each, exact). On a device,
+  a source of more than 2^24 rows (nbasis &gt; 4096 for <code>pack_tril</code>, &gt; 5792 for
+  <code>unpack_tril</code>) is gathered in windows of 2^24 rows, because torch-neuronx
+  rejects in-range indices near the end of such a source
+  (aws-neuron/aws-neuron-sdk#1468, #134). The same applies to the <code>D</code> and <code>J</code>
+  gathers of <code>df_coulomb</code> and the packed-row gather of <code>df_exchange</code>'s aten
+  route.</li>
 <li><strong>A host <code>eri</code> with device <code>C_occ</code> is uploaded to <code>C_occ</code>'s device</strong>, in the
   layout given. The result stays on the device.</li>
 <li>On the native path, <code>"auto"</code> sends packed device integrals to

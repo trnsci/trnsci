@@ -5641,7 +5641,8 @@ memmap).</p>
 <li><code>pack_density(D)</code> / <code>unpack_packed(jp, nbasis)</code>: the weighted packed
   density <code>df_coulomb</code> takes and the inverse for J. On a NeuronCore these
   gathers compile as single ops with <code>npair</code> / <code>nbasis²</code> indices (over 40 min
-  each at nbasis 1658, trnsolver#87): call them on host tensors there.</li>
+  each at nbasis 1658, trnsolver#87): call them on host tensors there. Past
+  2^24 entries a device gather runs in windows of 2^24 rows (#134).</li>
 <li><code>mp2_energy_blocked(B, eps_occ, eps_vir, *, devices, occ_block, max_bytes)</code>:
   DF-MP2 from a host <code>B[i, a, P]</code> larger than one device, as
   <code>Σ_I e(I, I) + 2 Σ_{I&lt;J} e(I, J)</code> over occupied blocks; pairs dealt
