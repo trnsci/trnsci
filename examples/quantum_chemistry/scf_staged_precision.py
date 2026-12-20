@@ -11,7 +11,8 @@ One SCF loop, run in several precision modes on the same integrals:
         host fp64 reductions (energies and norms).
     b   staged by iteration: fp32 on the device (``trntensor`` DF J/K, SP2
         purification by ``trnsolver.density_purification`` with
-        ``transforms="host64"``) until the density change falls below
+        ``transforms="host64"``, or ``"device"`` with ``--transforms device``)
+        until the density change falls below
         ``--switch-dd``, then mode a's fp64-class iteration. With
         ``--lo-jk fp64`` the fp32 stage keeps J/K in fp64-class (level
         ``fp32p``): only the purification and the commutator run in fp32.
@@ -718,6 +719,7 @@ class SCF:
         self._route: dict[str, object] = {}
         self._initial = None
         self._sx: dict[str, torch.Tensor] = {}
+        self._x32 = None  # fp32 X on the device, for --transforms device
         self.setup_s = 0.0
 
     # -- routes per level --------------------------------------------------
@@ -778,7 +780,21 @@ class SCF:
             _, U = torch.linalg.eigh(0.5 * (Fo + Fo.T))
             C = self.X @ U[:, :n_occ]
             return C @ C.T, None
-        if level.fp32:
+        if level.fp32 and getattr(self.args, "transforms", "host64") == "device":
+            # trnsolver's "auto" for fp32 F on a device with X given: F' and
+            # P = X P' X^T in fp32 on the device, nothing on the host.
+            if self._x32 is None:
+                self._x32 = dev32(self.X, self.gemms.device)
+            r = trnsolver.density_purification(
+                dev32(F, self.gemms.device),
+                X=self._x32,
+                n_occ=n_occ,
+                method="sp2",
+                iters=iters,
+                transforms="device",
+            )
+            P = host64(r.P)
+        elif level.fp32:
             r = trnsolver.density_purification(
                 dev32(F, self.gemms.device),
                 X=self.X,
@@ -1153,6 +1169,13 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--c-final-slices", type=int, default=7, help="c: slices for convergence"
     )
+    ap.add_argument(
+        "--transforms",
+        default="host64",
+        choices=("host64", "device"),
+        help="fp32 SP2 stage: X^T F X and X P' X^T in host fp64 (host64), or fp32 on "
+        "the device (device: trnsolver's default for a device F)",
+    )
     ap.add_argument("--diis-space", type=int, default=8)
     ap.add_argument("--no-diis", action="store_true")
     ap.add_argument(
@@ -1283,6 +1306,15 @@ def ozaki_counts(gemm: dict) -> tuple[dict[int, int], int]:
     return dict(calls), sum(n * k * (k + 1) // 2 for k, n in calls.items())
 
 
+def lo_cell(r: dict) -> str:
+    """The summary's "lo J/K" cell: the fp32 stage's J/K, and its transforms
+    when they are not the default host64."""
+    if r["mode"] == "a":
+        return "-"
+    tf = r.get("transforms", "host64")
+    return r.get("lo_jk", "fp32") + ("" if tf == "host64" else f", {tf} transforms")
+
+
 def summarize(paths) -> str:
     """Markdown table of --json rows, with ratios against mode a of the same
     system, functional and device: warm wall time (a / mode), and
@@ -1321,7 +1353,7 @@ def summarize(paths) -> str:
         out.append(
             f"| {r['system']} | {r['nao']} | {r['naux']} | {r.get('xc') or 'HF'} "
             f"| {r.get('device', '-')} | {r['mode']} "
-            f"| {r.get('lo_jk', 'fp32') if r['mode'] != 'a' else '-'} "
+            f"| {lo_cell(r)} "
             f"| {'yes' if r['converged'] else r['stop']} | {r['iterations']} | {lv} | {err} "
             f"| {r['wall_s']:.1f} | {r['wall_warm_s']:.1f} | {r['dollars_warm']:.4f} | {ratio} "
             f"| {sum(calls.values())} ({split}) | {c_ratio} | {p_ratio} |"
@@ -1453,6 +1485,7 @@ def _main(args) -> list[ModeResult]:
                 xc=args.xc,
                 reduction=args.reduction,
                 lo_jk=args.lo_jk,
+                transforms=args.transforms,
                 warmup=warm,
                 switch_dd=args.switch_dd,
                 c_factor=args.c_factor,
