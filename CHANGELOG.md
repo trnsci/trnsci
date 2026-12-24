@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.11] — 2026-12-24
+
 ### Added
 
 - `examples/quantum_chemistry/scf_staged_precision.py`: staged-precision
@@ -19,14 +21,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   iterations, the wall time and the $ per converged SCF. It uses
   trnsolver's `density_purification(..., transforms=)` (trnsolver#154,
   released in 0.26.0), and `--transforms device` runs the fp32 SP2 stage's
-  transforms on the device (#237). It ran on Trn2 in windows 9–12; window
+  transforms on the device (#237). It ran on Trn2 in windows 9–13; window
   12's `host64` energies are bitwise equal to window 11's (#226, #236).
-  `WINDOW9_SCF.md` is the Trn2 runbook.
+  `WINDOW9_SCF.md` is the Trn2 runbook. Window 13 measured trnblas 0.21.0
+  in it (#241).
 
 ### Changed
 
+- Extras require trnblas>=0.21.0 (2026-12-23), validated on Trn2 in window
+  13 (#241). `gemm_fp64` (Ozaki I) runs two diagonals per pass from K = 4096
+  on, so one streamed chunk of slices feeds both diagonals' pairs
+  (trnblas#192, #193). The bits change against 0.20.0 for K ≥ 4096, and
+  `TRNBLAS_OZAKI_DIAG_PASS=1` restores 0.20.0's. On the device the K kernel
+  is 30 % faster at alkane20 and 15 % at alkane40, and the DF-SCF exemplar's
+  K call 5.5 %, with iteration counts unchanged.
 - `conda-recipes/trnsci` pins trnsci 0.2.10 (sdist sha256 from PyPI), as the
   0.2.9 recipe followed its release.
+- `conda-recipes/trnblas` builds 0.21.0 (sdist sha256 from PyPI), and the
+  trnsci recipe's run minimum matches `[all]`.
+- `docs/nki_validation_status.md` and `docs/roadmap.md` describe trnblas
+  0.21.0's device validation and window 13's release conformance: 0 NEW at
+  LNC 2 and 1 for trnblas 0.20.0 and 0.21.0, trnsolver 0.28.0, trnsparse
+  0.19.1 and trntensor 0.29.0 (#241). Window 13's determinism soak ran
+  16,219 units with 0 DIFFERS, all 61 keys unchanged since window 12 (#195).
 
 ## [0.2.10] — 2026-12-20
 
